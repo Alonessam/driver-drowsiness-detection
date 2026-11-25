@@ -1,22 +1,24 @@
-"""Live demo: shows face landmarks, blinks and yawns from a camera or a video file.
+"""Driver drowsiness detection: live demo from a camera or a video file.
 
 Usage:
     python app.py                           # default camera
     python app.py --pick                    # choose a video with a file dialog
     python app.py --source video.avi        # video file
-    python app.py --source video.avi --privacy
+    python app.py --source video.avi --privacy --no-sound
 
 Videos whose image sharing permission is not "yes" (permission "no", or unknown such as UTA-RLDD)
 automatically start in privacy mode.
 
-Eye tracking: the first 3 seconds are calibration (look at the camera, eyes open); after that blinks and
-long eye closures are counted, and the EAR and a graph of the last 10 seconds are shown on screen.
-Yawn tracking: a wide-open mouth (MAR above the threshold) for at least 1 second counts as a yawn.
-Sunglasses hide the eyes, so eye tracking is switched off for them (automatically for YawDD file names
-containing "SunGlasses", or with the s key / --sunglasses); yawn tracking keeps working.
+What it does: the first 3 seconds are calibration (look at the camera with your head straight and the eyes open).
+After that it counts blinks, yawns and head drops, measures PERCLOS (share of closed-eye time in the last 60 s) and
+decides on one of three states: NORMAL, ATTENTION (3 yawns in 5 min or PERCLOS above 15 %) and FATIGUED (eyes closed
+longer than 1.5 s, PERCLOS above 20 % or a head drop), which also sounds an alarm. Every event is written with its time
+to a CSV file in the logs folder (numbers and text only; the application never saves images).
+Sunglasses hide the eyes, so the eye based measures are switched off for them (automatically for YawDD file names
+containing "SunGlasses", or with the s key / --sunglasses); yawns and head drops still count.
 
 Keys: g = toggle privacy mode, r = recalibrate and reset counters, s = toggle sunglasses mode,
-      q or ESC = quit
+      m = mute / unmute the alarm, q or ESC = quit
 """
 import argparse
 import time
@@ -25,16 +27,19 @@ from pathlib import Path
 
 import cv2
 
+from drowsiness.alarm import Alarm
 from drowsiness.consent import image_sharing_permission
+from drowsiness.decision import ATTENTION, FATIGUED
 from drowsiness.drawing import (draw, draw_ear_graph, draw_mar_graph, fit_to_screen, put_info,
                                 put_warning)
-from drowsiness.eye import EyeTracker, mean_ear
-from drowsiness.landmarks import FaceLandmarkDetector, to_pixels
-from drowsiness.mouth import YawnTracker, mouth_mar
+from drowsiness.landmarks import FaceLandmarkDetector
+from drowsiness.monitor import DrowsinessMonitor
 from drowsiness.paths import YAWDD_DIR
+from drowsiness.session_log import SessionLog
 from drowsiness.source import VideoSource
 
 WINDOW = "Driver Drowsiness Detection"
+AMBER = (0, 150, 230)      # BGR
 
 
 def parse_source(value):
@@ -61,12 +66,49 @@ def pick_video():
     return path or None
 
 
+def info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms):
+    """The text lines shown in the top-left corner."""
+    eyes, yawns, head = monitor.eyes, monitor.yawns, monitor.head
+    lines = [f"Face: {'found' if landmarks is not None else 'NONE'} | privacy {'ON' if privacy else 'off'} (g) | {fps:.0f} fps"]
+    if monitor.sunglasses:
+        lines.append("Eyes: OFF (sunglasses mode, s)")
+    elif not eyes.is_calibrated:
+        lines.append(f"CALIBRATION: look at the camera, eyes open ({eyes.remaining_s:.0f} s)")
+    else:
+        state = "CLOSED" if eyes.is_closed else "open"
+        extra = f" {eyes.closed_duration_s(timestamp_ms):.1f} s" if eyes.is_closed else ""
+        ear = "-" if result.ear is None else f"{result.ear:.2f}"
+        lines.append(f"EAR: {ear} (threshold {eyes.threshold:.2f}) | eyes {state}{extra}")
+        lines.append(f"Blinks: {eyes.blink_count}  Slow: {eyes.long_blink_count}  Long closures: {eyes.long_closure_count}")
+    mar = "-" if result.mar is None else f"{result.mar:.2f}"
+    mouth = f"WIDE OPEN {yawns.open_duration_s(timestamp_ms):.1f} s" if yawns.is_open else "closed"
+    lines.append(f"MAR: {mar} (open {yawns.mar_threshold:.2f}, yawn {yawns.peak_threshold:.2f}) | mouth {mouth}")
+    lines.append(f"Yawns: {yawns.yawn_count} (last 5 min: {yawns.recent_yawns(timestamp_ms)})")
+    if head.is_calibrated:
+        deviation = "-" if head.deviation is None else f"{head.deviation:+.0f}"
+        lines.append(f"Head: {deviation} deg forward (drop > {head.drop_deg:.0f}) | drops: {head.drop_count}")
+    else:
+        lines.append("Head: calibrating")
+    if not monitor.sunglasses:
+        perclos = monitor.perclos.perclos
+        lines.append("PERCLOS (60 s): " + (f"{perclos * 100:.1f} %" if perclos is not None
+                                           else f"collecting ({monitor.perclos.observed_s:.0f}/{monitor.perclos.min_window_s:.0f} s)"))
+    reasons = ", ".join(result.decision.reasons)
+    lines.append(f"STATE: {result.state}" + (f" ({reasons})" if reasons else ""))
+    if permission is not None:
+        lines.append(f"Image sharing permission: {permission}")
+    lines.append("g: privacy | r: recalibrate | s: sunglasses | m: mute | q/ESC/X: quit")
+    return lines
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--source", default="0", help="camera index or video path (default: 0)")
     ap.add_argument("--pick", action="store_true", help="choose a video with a file dialog")
     ap.add_argument("--privacy", action="store_true", help="start with privacy mode on")
     ap.add_argument("--sunglasses", action="store_true", help="start with eye tracking off (sunglasses)")
+    ap.add_argument("--no-sound", action="store_true", help="no audible alarm (the alarm state is still shown)")
+    ap.add_argument("--no-log", action="store_true", help="do not write the session CSV file")
     args = ap.parse_args()
 
     if args.pick:
@@ -80,84 +122,66 @@ def main():
     permission = image_sharing_permission(source_path) if isinstance(source_path, str) else None
     privacy = args.privacy or (permission is not None and permission != "yes")
     sunglasses = args.sunglasses or (isinstance(source_path, str) and "sunglasses" in Path(source_path).name.lower())
+    log = None if args.no_log else SessionLog()
+    alarm = Alarm(sound=not args.no_sound)
+    monitor = DrowsinessMonitor(sunglasses=sunglasses, alarm=alarm, log=log)
     fps = 0.0
     first_frame = True
-    eyes = EyeTracker()
-    yawns = YawnTracker()
     ear_history = deque(maxlen=3000)  # (time_s, ear) pairs for the graph
     mar_history = deque(maxlen=3000)  # (time_s, mar) pairs for the graph
-    with VideoSource(source_path) as source, FaceLandmarkDetector() as detector:
-        for _, timestamp_ms, frame in source.frames():
-            t0 = time.perf_counter()
-            landmarks = detector.detect(frame, timestamp_ms)
-            ear = mar = None
-            if landmarks is not None:
+    try:
+        with VideoSource(source_path) as source, FaceLandmarkDetector() as detector:
+            for _, timestamp_ms, frame in source.frames():
+                t0 = time.perf_counter()
+                landmarks = detector.detect(frame, timestamp_ms)
                 height, width = frame.shape[:2]
-                points = to_pixels(landmarks, width, height)
-                ear, mar = mean_ear(points), mouth_mar(points)
-            if not sunglasses:
-                eyes.update(timestamp_ms, ear)
-            yawns.update(timestamp_ms, mar)
-            ear_history.append((timestamp_ms / 1000.0, None if sunglasses else ear))
-            mar_history.append((timestamp_ms / 1000.0, mar))
-            output = fit_to_screen(draw(frame, landmarks, privacy))
-            elapsed = time.perf_counter() - t0
-            fps = 0.9 * fps + 0.1 / elapsed if fps else 1.0 / elapsed
-            lines = [
-                f"Face: {'found' if landmarks is not None else 'NONE'}",
-                f"Privacy mode: {'ON' if privacy else 'off'} (g)",
-                f"Processing speed: {fps:.0f} fps",
-            ]
-            if sunglasses:
-                lines.append("Eyes: OFF (sunglasses mode, s)")
-            elif not eyes.is_calibrated:
-                lines.append(f"CALIBRATION: look at the camera, eyes open ({eyes.remaining_s:.0f} s)")
-            else:
-                lines.append(f"EAR: {'-' if ear is None else f'{ear:.2f}'}  (threshold {eyes.threshold:.2f})")
-                lines.append(f"Eyes: {'CLOSED' if eyes.is_closed else 'open'}"
-                             f"{f'  ({eyes.closed_duration_s(timestamp_ms):.1f} s)' if eyes.is_closed else ''}")
-                lines.append(f"Blinks: {eyes.blink_count}   Slow blinks: {eyes.long_blink_count}"
-                             f"   Long closures: {eyes.long_closure_count}")
-            lines.append(f"MAR: {'-' if mar is None else f'{mar:.2f}'}  (open {yawns.mar_threshold:.2f}, yawn {yawns.peak_threshold:.2f})")
-            lines.append(f"Mouth: {'WIDE OPEN' if yawns.is_open else 'closed'}"
-                         f"{f'  ({yawns.open_duration_s(timestamp_ms):.1f} s)' if yawns.is_open else ''}")
-            lines.append(f"Yawns: {yawns.yawn_count}   (last 5 min: {yawns.recent_yawns(timestamp_ms)})")
-            if permission is not None:
-                lines.append(f"Image sharing permission: {permission}")
-            lines.append("g: privacy | r: recalibrate | s: sunglasses | q/ESC/X: quit")
-            put_info(output, lines)
-            if not sunglasses:
-                draw_ear_graph(output, ear_history, eyes.threshold)
-            draw_mar_graph(output, mar_history, yawns.mar_threshold)
-            row = 0
-            if not sunglasses and eyes.closed_duration_s(timestamp_ms) >= eyes.long_closure_s:
-                put_warning(output, "LONG EYE CLOSURE!", row)
-                row += 1
-            if yawns.is_open and yawns.open_duration_s(timestamp_ms) >= yawns.min_duration_s:
-                put_warning(output, "YAWN DETECTED!", row)
-            cv2.imshow(WINDOW, output)
-            if first_frame:  # bring the window to the front (the q key goes to the focused window)
-                cv2.setWindowProperty(WINDOW, cv2.WND_PROP_TOPMOST, 1)
-                first_frame = False
-            # Play video files at real speed
-            wait = 1 if source.is_camera else max(1, int(1000 / source.fps - elapsed * 1000))
-            key = cv2.waitKey(wait) & 0xFF
-            if key in (ord("q"), 27):
-                break
-            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:  # closed with the X button
-                break
-            if key == ord("g"):
-                privacy = not privacy
-            if key == ord("s"):
-                sunglasses = not sunglasses
-                eyes.reset_calibration()
-                ear_history.clear()
-            if key == ord("r"):
-                eyes.reset_calibration()
-                yawns.reset()
-                ear_history.clear()
-                mar_history.clear()
-    cv2.destroyAllWindows()
+                result = monitor.process(timestamp_ms, landmarks, width, height)
+                ear_history.append((timestamp_ms / 1000.0, None if monitor.sunglasses else result.ear))
+                mar_history.append((timestamp_ms / 1000.0, result.mar))
+                output = fit_to_screen(draw(frame, landmarks, privacy))
+                elapsed = time.perf_counter() - t0
+                fps = 0.9 * fps + 0.1 / elapsed if fps else 1.0 / elapsed
+                put_info(output, info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms))
+                if not monitor.sunglasses:
+                    draw_ear_graph(output, ear_history, monitor.eyes.threshold)
+                draw_mar_graph(output, mar_history, monitor.yawns.mar_threshold)
+                row = 0
+                if result.state == FATIGUED:
+                    put_warning(output, "FATIGUED: " + ", ".join(result.decision.reasons), row)
+                    row += 1
+                elif result.state == ATTENTION:
+                    put_warning(output, "ATTENTION: " + ", ".join(result.decision.reasons), row, AMBER, 0.7)
+                    row += 1
+                if monitor.yawns.is_open and monitor.yawns.open_duration_s(timestamp_ms) >= monitor.yawns.min_duration_s:
+                    put_warning(output, "YAWN DETECTED!", row, AMBER, 0.7)
+                cv2.imshow(WINDOW, output)
+                if first_frame:  # bring the window to the front (the q key goes to the focused window)
+                    cv2.setWindowProperty(WINDOW, cv2.WND_PROP_TOPMOST, 1)
+                    first_frame = False
+                # Play video files at real speed
+                wait = 1 if source.is_camera else max(1, int(1000 / source.fps - elapsed * 1000))
+                key = cv2.waitKey(wait) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+                if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:  # closed with the X button
+                    break
+                if key == ord("g"):
+                    privacy = not privacy
+                if key == ord("m"):
+                    alarm.sound = not alarm.sound
+                if key == ord("s"):
+                    monitor.set_sunglasses(not monitor.sunglasses)
+                    ear_history.clear()
+                if key == ord("r"):
+                    monitor.reset()
+                    ear_history.clear()
+                    mar_history.clear()
+    finally:
+        monitor.finish()
+        if log:
+            log.close()
+            print(f"Session log: {log.path} ({log.rows} rows)")
+        cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
