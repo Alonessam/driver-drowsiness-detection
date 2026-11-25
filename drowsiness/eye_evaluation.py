@@ -18,20 +18,34 @@ def match_events(label_times_s, events, tolerance_s=0.25):
     every label and every event is used at most once.
     Returns: (true positives TP, missed FN, false alarms FP)
     """
-    events = sorted(events, key=lambda e: e.start_ms)
+    label_hits, event_hits = match_details(label_times_s, events, tolerance_s)
+    tp = sum(label_hits)
+    return tp, len(label_hits) - tp, len(event_hits) - tp
+
+
+def match_details(label_times_s, events, tolerance_s=0.25):
+    """Same matching as match_events, but tells which items were matched.
+
+    Returns (label_hits, event_hits): label_hits[i] is True if the i-th label in sorted order was matched,
+    event_hits[j] is True if the j-th event, in the order the events were given, was matched.
+    """
+    order = sorted(range(len(events)), key=lambda j: events[j].start_ms)
     used = set()
-    tp = 0
+    label_hits = []
     for t in sorted(label_times_s):
-        for i, event in enumerate(events):
-            if i in used:
+        hit = False
+        for j in order:
+            if j in used:
                 continue
+            event = events[j]
             low = event.start_ms / 1000.0 - tolerance_s
             high = (event.start_ms + event.duration_ms) / 1000.0 + tolerance_s
             if low <= t <= high:
-                used.add(i)
-                tp += 1
+                used.add(j)
+                hit = True
                 break
-    return tp, len(label_times_s) - tp, len(events) - tp
+        label_hits.append(hit)
+    return label_hits, [j in used for j in range(len(events))]
 
 
 def read_labels(json_path, key="blink_times_s"):

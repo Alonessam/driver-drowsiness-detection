@@ -20,6 +20,7 @@ from pathlib import Path
 import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from drowsiness.drawing import draw_text  # noqa: E402
 from drowsiness.eye_evaluation import archive_labels, read_labels, write_labels  # noqa: E402
 from drowsiness.paths import ROOT, storable_video  # noqa: E402
 
@@ -30,8 +31,7 @@ KINDS = {
 
 
 def put_text(frame, text, y, color=(255, 255, 255)):
-    cv2.putText(frame, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 3, cv2.LINE_AA)
-    cv2.putText(frame, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 1, cv2.LINE_AA)
+    draw_text(frame, text, (10, y), 0.6, color)
 
 
 def main():
@@ -121,7 +121,8 @@ def main():
             message, message_left = "Saved", 15
         elif key == ord("a") and paused:
             frame_no = max(0, frame_no - 1)
-            frame = read_frame(frame_no) if frame_no >= 0 else frame
+            previous = read_frame(frame_no)
+            frame = previous if previous is not None else frame
         elif key == ord("d") and paused:
             new = read_frame(frame_no + 1)
             if new is not None:

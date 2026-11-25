@@ -73,9 +73,9 @@ def main():
                               any(e.kind == LONG_CLOSURE for e in events), closed_s, eyes.threshold)
             trace.append((round(t, 3), "" if ear is None else round(ear, 4), flow.state, round(closed_s, 2)))
             if cue == "start":
-                beep(880, 300)
+                beep(1320, 300)      # HIGH beep: close the eyes
             elif cue == "end":
-                beep(1320, 300)
+                beep(660, 300)       # LOW beep: open the eyes
             elif cue == "result":
                 r = flow.results[-1]
                 print(f"Trial {r.trial}: {'caught' if r.caught else 'MISSED'} | lowest EAR "

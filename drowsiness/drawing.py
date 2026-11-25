@@ -20,6 +20,7 @@ GRAY = (90, 80, 70)
 WHITE = (235, 235, 235)
 GREEN = (80, 220, 80)
 RED = (60, 60, 240)
+GRAPH_AREA = 110      # height reserved at the bottom for the graphs (graph height 90 + margins)
 
 
 def _draw_lines(canvas, points_px, lines, color, thickness=1):
@@ -61,12 +62,27 @@ def fit_to_screen(frame, max_width=1280, max_height=720):
     return cv2.resize(frame, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
 
 
+def draw_text(img, text, org, scale=0.6, color=WHITE, thickness=1):
+    """Draws text on a darkened box so that it stays readable on any image (bright or dark).
+
+    The box is sized with exactly the same font settings as the text. (A black outline drawn with a different
+    thickness does not line up with the text: OpenCV 5 changes the glyph width with the thickness, which looked like
+    two different texts on top of each other on bright images.) OpenCV fonts do not support non-ASCII characters.
+    """
+    (w, h), baseline = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)
+    x, y = org
+    x0, y0 = max(0, x - 4), max(0, y - h - 4)
+    x1, y1 = min(img.shape[1], x + w + 4), min(img.shape[0], y + baseline + 3)
+    if x1 > x0 and y1 > y0:
+        region = img[y0:y1, x0:x1]
+        region[:] = (region * 0.35).astype(np.uint8)
+    cv2.putText(img, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv2.LINE_AA)
+
+
 def put_info(canvas, lines):
-    """Writes info lines in the top-left corner (OpenCV fonts do not support non-ASCII characters)."""
+    """Writes info lines in the top-left corner."""
     for i, line in enumerate(lines):
-        y = 24 + 24 * i
-        cv2.putText(canvas, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.putText(canvas, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+        draw_text(canvas, line, (10, 24 + 24 * i))
 
 
 def draw_ear_graph(canvas, history, threshold, window_s=10.0, width=260, height=90, ear_max=0.45):
@@ -117,11 +133,14 @@ def draw_graph(canvas, history, threshold, title, value_max, x0, window_s=10.0, 
         cv2.polylines(canvas, [np.array(segment, np.int32)], False, GREEN, 1, cv2.LINE_AA)
 
 
-def put_warning(canvas, text, row=0):
-    """Draws a red warning banner at the top center of the image (row 1 is drawn below row 0)."""
+def put_warning(canvas, text, row=0, color=(30, 30, 200), scale=0.9):
+    """Draws a warning banner (red by default) at the bottom center, just above the graphs (row 1 above row 0).
+
+    It is kept away from the info lines in the top-left corner, which a banner at the top would cover.
+    """
     height, width = canvas.shape[:2]
-    (w, h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)
-    top = 8 + row * (h + 28)
+    (w, h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+    top = height - GRAPH_AREA - (row + 1) * (h + 28)
     x0 = max(0, (width - w) // 2 - 12)
-    cv2.rectangle(canvas, (x0, top), (min(width, x0 + w + 24), top + h + 20), (30, 30, 200), -1)
-    cv2.putText(canvas, text, (x0 + 12, top + h + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.rectangle(canvas, (x0, top), (min(width, x0 + w + 24), top + h + 20), color, -1)
+    cv2.putText(canvas, text, (x0 + 12, top + h + 8), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), 2, cv2.LINE_AA)

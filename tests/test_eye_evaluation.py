@@ -37,6 +37,15 @@ def test_empty_inputs():
     assert match_events([], [event(3.0)]) == (0, 0, 1)
 
 
+def test_match_details_tells_which_items_were_matched():
+    from drowsiness.eye_evaluation import match_details
+
+    events = [event(9.0), event(5.0)]       # given out of order on purpose
+    label_hits, event_hits = match_details([5.1, 7.0, 12.0], events)
+    assert label_hits == [True, False, False]       # labels in sorted order
+    assert event_hits == [False, True]              # events in the order they were given
+
+
 def test_label_file_round_trip(tmp_path):
     path = tmp_path / "labels" / "video.json"
     write_labels(path, "videos/sample video.avi", [8.5, 2.25, 5.0])

@@ -31,10 +31,11 @@ echo   5  Evaluate only the talking videos (false yawns, target at most 1 per vi
 echo   6  Label the yawn videos again from scratch (old labels are kept)
 echo   7  Compare the two labeling rounds (how consistent are the labels?)
 echo   8  Label ONE video (pick from the list; redo or continue it)
+echo   9  Review: your labels and the detections on one timeline
 echo   Q  Quit
 echo.
-choice /c 12345678Q /n /m "Choice: "
-if errorlevel 9 goto done
+choice /c 123456789Q /n /m "Choice: "
+if errorlevel 10 goto done
 set "CHOICE_NO=%errorlevel%"
 
 :run
@@ -47,6 +48,7 @@ if "%CHOICE_NO%"=="5" set "COMMAND=tools\evaluate_yawns.py --skip-labels"
 if "%CHOICE_NO%"=="6" set "COMMAND=tools\test_videos.py label --kind yawn --fresh"
 if "%CHOICE_NO%"=="7" set "COMMAND=tools\compare_labels.py --kind yawn"
 if "%CHOICE_NO%"=="8" set "COMMAND=tools\test_videos.py one --kind yawn"
+if "%CHOICE_NO%"=="9" set "COMMAND=tools\review_events.py --kind yawn"
 
 if not defined COMMAND (
     echo Invalid choice: %CHOICE_NO%
