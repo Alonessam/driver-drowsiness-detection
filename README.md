@@ -2,8 +2,9 @@
 
 A driver drowsiness detection system built with Python, OpenCV and the MediaPipe Face Landmarker.
 It is a single-person project, built in work packages (WP). **Work in progress:** WP1 (face landmarks and
-privacy mode), WP2 (eye blinks and long eye closures) and WP3 (yawning) are implemented; head pose, PERCLOS,
-the alarm decision logic and the user interface are planned.
+privacy mode), WP2 (eye blinks and long eye closures), WP3 (yawning), WP4 (head pose, PERCLOS, decision and audible
+alarm) and WP5 (performance evaluation) are implemented; the desktop user interface, the software tests and the
+documentation (WP6-WP8) are planned.
 
 ## Features
 
@@ -14,8 +15,14 @@ the alarm decision logic and the user interface are planned.
   eye closures longer than 1.5 s. EAR value, threshold and a 10-second EAR graph are shown live.
 - **Yawn tracking (MAR):** mouth aspect ratio, a yawn counter, the number of yawns in the last 5 minutes and a
   10-second MAR graph.
-- **Sunglasses mode:** eye tracking is switched off (the eyes are hidden), yawn tracking keeps working.
-- Tools to measure the face detection rate, label blinks and yawns by hand and evaluate both detectors.
+- **Head pose (solvePnP):** pitch, yaw and roll from six landmarks; a head drop (more than 20 degrees forward from the
+  calibration pose for at least 1 s) is detected.
+- **PERCLOS:** the share of closed-eye time in the last 60 s.
+- **Decision and alarm:** NORMAL / ATTENTION / FATIGUED from the indicators above, with an audible alarm while
+  FATIGUED; every event is written with its time to a CSV file in `logs/`.
+- **Sunglasses mode:** the eye based measures are switched off (the eyes are hidden); yawns and head drops still count.
+- Tools to measure the face detection rate, label blinks and yawns by hand, review the labels against the detections and
+  evaluate the detectors, including a large evaluation against the YawDD+ labels (see WP5 below).
 
 ## Setup (Python 3.12 is required; MediaPipe does not support 3.13)
 
@@ -40,10 +47,17 @@ Install `opencv-contrib-python` only (do not also install `opencv-python`; the t
 .\.venv\Scripts\python.exe app.py --pick                            # choose a video in a file dialog
 .\.venv\Scripts\python.exe app.py --privacy                         # start in privacy mode
 .\.venv\Scripts\python.exe app.py --sunglasses                      # start with eye tracking off
+.\.venv\Scripts\python.exe app.py --no-sound --no-log               # no audible alarm, no session CSV
 ```
 
-Keys: `g` toggle privacy mode, `r` recalibrate and reset counters, `s` toggle sunglasses mode,
-`q` / `ESC` / window close button quit.
+Keys: `g` toggle privacy mode, `r` recalibrate and reset counters, `s` toggle sunglasses mode, `m` mute / unmute the
+alarm, `q` / `ESC` / window close button quit.
+
+**Decision (WP4).** FATIGUED (audible alarm): eyes closed longer than 1.5 s, or PERCLOS above 20 %, or a head drop.
+ATTENTION (visual warning): 3 or more yawns in the last 5 minutes, or PERCLOS above 15 %. Otherwise NORMAL.
+FATIGUED is kept for 1.5 s after its last cause so the alarm does not stutter. PERCLOS is only used once 20 s of
+the 60 s window have been observed. During the 3 s calibration the state is always NORMAL. In sunglasses mode only
+yawns and head drops count. The head drop is measured against the pose in the first 3 s, so sit upright at the start.
 
 **Eyes.** During calibration (first 3 s) look at the camera with open eyes. The EAR threshold is the median
 EAR multiplied by 0.72 (limited to 0.10-0.28). A closure of 0.10-0.40 s is a **blink**, 0.40-1.5 s a
@@ -52,14 +66,15 @@ are still closed. Dips shorter than 0.10 s are treated as noise. A face lost for
 closure does not end it; a longer loss discards it.
 
 **Mouth.** MAR = ||p13 - p14|| / ||p78 - p308|| (inner lips over inner mouth corners). The mouth counts as open
-above MAR 0.4; an opening is a **yawn** if it stays open for at least **1 s** and reaches MAR 0.5 at least once.
+above MAR 0.4; an opening is a **yawn** if it stays open for at least **1.3 s** and reaches MAR 0.5 at least once.
 Dips shorter than 0.2 s do not end an opening, a face lost for less than 0.5 s neither. The yawn warning appears
 while the mouth is still open.
 
 Sunglasses hide the eyes, so eye-based measurements are not reliable with them. For YawDD files whose name
 contains "SunGlasses" the app switches to sunglasses mode by itself.
 
-`demo.bat` is a small demo menu for Windows (camera, sample videos, results page, file dialog).
+`demo.bat` is a small demo menu for Windows (camera, sample videos, results page, file dialog). `eye_tests.bat`,
+`yawn_tests.bat` and `system_tests.bat` are the menus for the blink, yawn and system (WP4 / WP5) tests and evaluations.
 
 ## Measurements
 
@@ -84,6 +99,11 @@ To label a video set again from scratch (the first labels are kept in a `previou
 the two labeling rounds agree. `tools\test_videos.py one` (add `--kind yawn`) lets you pick a single video from the
 list and either continue or redo its labels.
 
+To see where your labels and the detections of the system agree, use `tools\review_events.py` (option 8 in
+`eye_tests.bat`, option 9 in `yawn_tests.bat`). It plays a test video and shows below it the EAR / MAR curve, your
+labels (green = found, red = missed) and the detections (blue = matches a label, orange = no label) on one timeline.
+Click on the timeline to jump, `n` / `p` jump to the next / previous mismatch, `g` toggles privacy mode.
+
 Yawn detection (WP3 targets: >= 85 % of manually counted yawns in 5 test videos, at most 1 false yawn per talking
 video), using `yawn_tests.bat` or directly:
 
@@ -93,32 +113,125 @@ video), using `yawn_tests.bat` or directly:
 .\.venv\Scripts\python.exe tools\evaluate_yawns.py                         # recall on labels + false yawns in talking videos
 ```
 
+Labeling rules (second labeling round): mark a **blink** when the eyelids visibly close (press B at the moment
+they are lowest; partial flutters where the pupil stays visible are not marked) and mark a **yawn** once, in the
+middle of the wide-open mouth. The 5 yawn test videos were chosen by a fixed rule and seed
+(`tools/pick_test_videos.py`); the 5 blink test videos are 3 without glasses and 2 with glasses (no sunglasses).
+
 Label files in `labels/` store video paths relative to the YawDD folder. The folder is found through the
 `YAWDD_DIR` environment variable, `data\YawDD`, or a sibling folder named `YawDD dataset`.
+
+Head drop, PERCLOS, decision and the evaluation of WP4 and WP5 (menu: `system_tests.bat`):
+
+```powershell
+.\.venv\Scripts\python.exe tools\head_test.py                # live test: nod forward at the high beep, hold until the low beep (privacy mode, no image saved)
+.\.venv\Scripts\python.exe toolsuild_series_cache.py       # EAR / MAR / head angles of all YawDD videos as numbers (once, about 20 min)
+.\.venv\Scripts\python.exe tools\yawddplus.py download       # public YawDD+ yawn labels (76 MB, non-commercial research use), then:
+.\.venv\Scripts\python.exe tools\yawddplus.py convert
+.\.venv\Scripts\python.exe tools\evaluate_yawns_plus.py      # precision / recall / F1 of the yawn detector on all YawDD videos
+.\.venv\Scripts\python.exe tools	une_yawn.py                # yawn rule search with participant-wise cross-validation
+.\.venv\Scripts\python.exe tools\evaluate_system.py          # alarms per minute of the complete system on the driving videos
+.\.venv\Scripts\python.exe tools\perclos_uta.py              # PERCLOS of alert / low vigilant / drowsy UTA-RLDD videos
+.\.venv\Scripts\python.exe tools	une_perclos.py             # PERCLOS thresholds against false alarms and UTA-RLDD
+.\.venv\Scripts\python.exe tools\performance_report.py       # tables and charts in docs\performance_report.md
+```
+
+The evaluation tools need the packages in `requirements-eval.txt` for the charts (matplotlib; pandas and scikit-learn
+are listed because the project plan names them, the metrics are also checked against scikit-learn in the tests).
+The YawDD+ labels are public but are not redistributed here: `tools/yawddplus.py` downloads them from the authors.
+`tools/pick_blink_videos.py` adds 10 more blink test videos (fixed rule and seed) to `labels/test_videos.txt`, 15 in
+total; label them with `eye_tests.bat` option 1 and evaluate with option 3.
 
 ### Results so far
 
 | Measurement | Result | Notes |
 |---|---|---|
 | Face found in frame (YawDD, 349 videos) | 99.4 % | share of frames with a face, **not** landmark accuracy |
-| Processing speed | about 84 fps | video reading + detection on CPU, drawing excluded |
-| Blink detection (5 videos, 34 labeled blinks) | 91.2 % recall, 93.9 % precision | 3 missed, 2 false alarms |
-| Controlled long-closure test | not completed yet | |
-| Yawn detection, labeled recall (5 videos) | not measured yet | labeling pending |
-| False yawns, 100 YawDD talking videos | mean 0.06 per video; 99 videos with at most 1, one with 3 | see below |
+| Face found in frame (UTA-RLDD, 18 videos, first 300 frames each) | 99.9 % | 6 participants x 3 states; phone videos, shown only in privacy mode |
+| Processing speed | about 84 fps (detection only), 63 fps with trackers, drawing and graphs | CPU only; target is 15 fps; `docs/performance_report.md` reports 48 fps for the first 400 frames of one video including model start-up |
+| Blink detection (5 videos, 32 labeled blinks) | 93.8 % recall, 90.9 % precision | 2 missed, 3 false alarms; the first labeling round gave 91.2 % / 93.9 % (34 labels), agreement between the two rounds 92.3 % |
+| Controlled long-closure test | 10 of 10 caught (100 %) | 3.5 s closure commands, one person (the developer), one session; no long-closure alarm outside the commands; an earlier attempt with 2.5 s commands failed because of the test design |
+| Yawn detection, labeled recall (5 videos) | 100 % (7 of 7 labeled yawns), no extra detections | very small sample |
+| Yawn detection against YawDD+ (320 mirror videos, 160 yawns of at least 1 s) | precision 98.5 %, recall 84.4 %, **F1 90.9 %** | 5-fold cross-validation over participants: F1 90.3 %; dash camera (24 videos, never used for choosing): F1 89.6 % |
+| False yawns, 100 YawDD talking videos | 3 in total, at most 1 per video (target met in all 100) | rule 0.35 / 0.5 / 1.2 s / 0.2 s (see below) |
 | False yawns, 105 YawDD normal videos | 0 | |
+| Alarm delay after 1.5 s of closed eyes | at most 0.03 s (10 live camera trials); the alarm thread starts beeping within a few ms | WP4 target: at most 0.5 s; the delay is at most one frame |
+| False alarms, normal driving without sunglasses (92 YawDD videos, 32 min) | 0.09 per minute (3 alarms, all in one video) | WP4 target: below 1 per minute; talking videos 0.66 per minute, see below |
+| PERCLOS on UTA-RLDD (6 participants, alert vs drowsy) | higher in the drowsy video for 5 of 6 participants (alert 1.3-4.5 %, drowsy 3.4-16.8 %) | person dependent, see below |
+| Controlled head drop test (nod forward over 20 degrees) | not run yet | `system_tests.bat` option 1; angle estimation itself is checked with synthetic projections (error below 1 degree) |
 
-### How the yawn thresholds were chosen
+6 of the 349 YawDD videos are below 90 % face found (84.1-89.9 %, all mirror camera; none is one of the 10 test
+videos, whose rates are 96.6-100 %).
 
-MAR series were extracted from all 307 YawDD mirror-camera videos of the classes Yawning (102), Talking (100)
-and Normal (105) and the tracker was run on them with a grid of settings. The form's starting values
-(open above MAR 0.6 for 1 s) gave almost no false yawns but detected an event in only 78 % of the yawning videos;
-using an open threshold of 0.4 together with a peak of 0.5 raised this to 92 % (94 of 102 videos, counted as videos with
-at least one detected yawn, which is an upper bound for recall because not every yawning video is guaranteed to
-contain a clear yawn) while keeping false yawns low. The one talking video with more than one false yawn
-(`17-FemaleSunGlasses-Talking`, 3 detections of 1.0-1.2 s) is a sunglasses video. **Limitation:** the settings
-were tuned on the same videos they are evaluated on (there is no separate hold-out set), so the false-yawn numbers
-are optimistic.
+### How the yawn rule was chosen (WP3, improved in WP5)
+
+The first rule (open above MAR 0.4 for 1.3 s, peak 0.5) was chosen by hand from video-level counts on 307 YawDD
+mirror videos: the proposal's starting values (open above MAR 0.6 for 1 s) found an event in only 78 % of the yawning
+videos, a lower threshold with a peak condition raised this to 92 %, and the duration was raised from 1.0 to 1.3 s to
+remove 3 false yawns in one sunglasses talking video. That number is only "videos with at least one event", not a
+recall, and the settings were tuned and evaluated on the same videos.
+
+In WP5 the public YawDD+ labels (see `tools/yawddplus.py`, below) gave a frame-level reference for all 320 mirror
+videos (160 yawns of at least 1 s, median 2.9 s) and 29 dash camera videos. With them the rule was searched properly
+(`tools/tune_yawn.py`): 420 rules (open threshold, peak, minimum duration, gap tolerance) were scored by F1 against
+YawDD+ with the extra requirement of the project plan that no talking video has more than one false yawn. A
+5-fold cross-validation over the 90 participants (the rule is chosen on 4/5 of the participants and measured on the
+held-out 1/5) estimates the quality honestly. Result: the old rule had an F1 of 86.1 % (precision 100 %, recall 75.6 %);
+the best rule that respects the talking requirement, **open 0.35 / peak 0.5 / minimum 1.2 s / gap 0.2 s**, reaches
+F1 90.9 % on all mirror videos (precision 98.5 %, recall 84.4 %) and **90.3 % cross-validated**. On the 29 dash camera
+videos, which were never used for the choice, it reaches F1 90.9 % (precision 93.3 %, recall 88.6 %; the old rule 86.9 %). Without the talking requirement
+the search prefers a minimum duration of 0.8 s (F1 91.4 %), but that gives up to 3 false yawns in one talking video,
+so it was not used. With the final rule 3 of the 100 talking videos contain one false yawn, none contains more, and the
+105 normal videos contain none; the 7 yawns labeled by hand are all found. In the cross-validation the bound of one false
+yawn per talking video held in 4 of the 5 held-out participant groups (in one group a talking video had 3 false yawns), so it is
+not guaranteed for new drivers.
+
+**Limitations:** the final rule was still selected on the whole mirror set (the cross-validation shows how well the
+selection procedure generalizes to other participants, not the exact final numbers), YawDD+ was made by other researchers
+and its quality was not checked here, and the dataset has 90 participants recorded in
+one car with two camera positions.
+
+### PERCLOS and the decision thresholds (WP4, improved in WP5)
+
+PERCLOS is the share of time with EAR below the personal threshold in the last 60 s. On the 6 UTA-RLDD participants
+(10-minute videos, every 3rd frame analysed) it is higher in the drowsy than in the alert video for 5 of 6 participants with
+the personal calibration of the first 3 s of each video (6 of 6 when the threshold of the alert video is used). The
+difference is large for two participants (alert 1.5 % / 4.3 %, drowsy 14.9 % / 16.8 %) and small for the others
+(alert 1.3-4.5 %, drowsy 3.4-6.2 %); participant 06 has a higher PERCLOS in the low vigilant video (12.6 %) than in the
+drowsy one (3.4 %). So PERCLOS alone is a weak and person dependent indicator here, which is why the decision combines it
+with the eye closure, yawn and head drop indicators.
+
+The proposal's starting thresholds (ATTENTION above 10 %, FATIGUED above 15 %) gave 1.01 alarms per minute in the 90 YawDD
+talking videos of drivers without sunglasses (speaking and smiling narrow the eyes), 0.12 per minute in the normal driving
+videos. `tools/tune_perclos.py` replays the complete system with other thresholds: **ATTENTION above 15 %, FATIGUED above
+20 %** gives 0.66 alarms per minute in talking videos and 0.09 in normal driving, and still raises the alarm for 9.1 % of
+the time of the drowsy UTA-RLDD videos (12.0 % with the old thresholds) against 0.0 % of the alert ones. The choice is a
+trade-off made on the same videos it is measured on.
+
+### Fixed versus personal EAR threshold
+
+On the 5 labeled blink videos a fixed threshold of 0.21 (the example value in the project plan) finds 79.4 % / 84.4 %
+of the blinks (first / second labeling round, no false alarms), the personal threshold (0.72 x median EAR of the
+first 3 s) finds 91.2 % / 93.8 %. A fixed 0.23 would give 94.1 % / 96.9 %, so on these videos the benefit of the
+calibration over a well chosen fixed value is not proven; it mainly protects against a badly chosen value and
+against people whose normal EAR differs (the personal threshold was 0.217 on one test video and 0.247 in the
+controlled test with the laptop camera).
+
+### Blink threshold: what was tried and why it stays as it is
+
+The two blinks missed in `25-MaleGlasses-Normal` are very shallow (lowest EAR 0.197 and 0.230 against a threshold
+of 0.217). Raising the threshold ratio (0.75-0.82) or lowering the minimum blink duration to 0.066 s catches them
+but adds false alarms (precision 91 % -> 84-89 %) and raises the blink rate measured on the 105 normal videos from
+18 to 20-23 per minute. In a leave-one-video-out check (settings chosen on 4 videos, tested on the 5th) the changed
+settings gave no better recall and a lower precision (81 % against 91 %). Two other approaches were tried on the
+same 5 videos: (1) a relative rule (EAR divided by the open-eye level of the last 2-5 s) fixes `25-MaleGlasses` but
+loses two blinks in `12-FemaleNoGlasses`, so the totals do not improve; (2) the Face Landmarker `eyeBlinkLeft/Right`
+blendshape scores give the same recall with fewer false alarms at one setting, but only in a narrow band (a ratio of
+0.70 gives 0 false alarms and 93.8 % recall, 0.68 drops recall to 78 %, 0.74 gives 4 false alarms), and the two
+shallow blinks have scores (0.40, 0.42) that are not above the video's normal noise (95th percentile 0.39), so no
+method separates them. The defaults (ratio 0.72, 0.10 s) were therefore kept; partial blinks that do not pass the
+threshold are a known limitation. A fair comparison of these methods needs the 15 labeled videos planned for the
+performance evaluation work package, split into tuning and test videos.
 
 Run the unit tests with:
 
@@ -137,9 +250,16 @@ Run the unit tests with:
 - `drowsiness/eye_evaluation.py`, `drowsiness/mouth_evaluation.py`: matching detections with manual labels
 - `drowsiness/controlled.py`: flow of the controlled long-closure test (commands, trials, diagnostics)
 - `drowsiness/consent.py`: per-video image sharing permission (see below)
+- `drowsiness/head.py`: head pose (solvePnP) and head drop tracker; `drowsiness/perclos.py`: PERCLOS over 60 s
+- `drowsiness/decision.py`: NORMAL / ATTENTION / FATIGUED rules; `drowsiness/alarm.py`: audible alarm;
+  `drowsiness/session_log.py`: event CSV; `drowsiness/monitor.py`: everything together, used by the app, the
+  evaluations and the tests
+- `drowsiness/dataset.py`, `drowsiness/metrics.py`, `drowsiness/evaluation.py`: YawDD file names and cache, precision /
+  recall / F1 / confidence intervals, offline evaluation on the cached measurements
 - `app.py`: live window, `measure_detection.py`: batch measurement
-- `tools/`: labeling, label comparison, evaluation, controlled test, test video picker, results page, permission list builder
-- `tests/`: unit tests (synthetic EAR and MAR sequences)
+- `tools/`: labeling, label comparison, label/detection review, evaluation, controlled test, test video picker, results page, permission list builder
+- `docs/performance_report.md`: generated tables and charts of the evaluation (WP5)
+- `tests/`: unit tests (synthetic EAR / MAR / head pose sequences, decision rules, metrics)
 
 ## Data and privacy
 

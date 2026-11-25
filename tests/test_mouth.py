@@ -59,8 +59,15 @@ def test_open_shorter_than_minimum_is_not_a_yawn():
 
 def test_exactly_the_minimum_duration_counts():
     t = YawnTracker()
-    simulate(t, [(1.0, CLOSED), (1.0 + 1 / FPS, WIDE), (1.0, CLOSED)])
+    simulate(t, [(1.0, CLOSED), (t.min_duration_s + 1 / FPS, WIDE), (1.0, CLOSED)])
     assert t.yawn_count == 1
+
+
+def test_a_wide_opening_of_about_one_second_is_not_a_yawn():
+    # talking videos contain wide openings of about 1 s that are not yawns (the minimum duration is 1.2 s)
+    t = YawnTracker()
+    simulate(t, [(1.0, CLOSED), (1.1, WIDE), (1.0, CLOSED)])
+    assert t.yawn_count == 0
 
 
 def test_speech_like_short_openings_are_ignored():
@@ -81,7 +88,7 @@ def test_opening_must_reach_the_peak_threshold():
     simulate(t, [(1.0, CLOSED), (1.5, 0.45), (1.0, CLOSED)])    # open (>0.4) for long enough, but never wide (<0.5)
     assert t.yawn_count == 0
     t = YawnTracker()
-    simulate(t, [(1.0, CLOSED), (0.6, 0.45), (0.8, 0.6), (1.0, CLOSED)])    # starts moderate, then opens wide
+    simulate(t, [(1.0, CLOSED), (0.6, 0.45), (1.2, 0.6), (1.0, CLOSED)])    # starts moderate, then opens wide
     assert t.yawn_count == 1
 
 

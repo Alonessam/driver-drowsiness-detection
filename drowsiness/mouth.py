@@ -3,7 +3,7 @@
 MAR = ||p13 - p14|| / ||p78 - p308||
 (inner upper lip / inner lower lip, divided by the distance between the inner mouth corners)
 It is close to 0 for a closed mouth and grows when the mouth opens wide. A yawn is a wide-open mouth
-that stays open for at least about one second; speaking opens the mouth too, but only briefly.
+that stays open for at least about 1.2 seconds; speaking opens the mouth too, but usually only briefly.
 """
 from collections import deque
 from dataclasses import dataclass
@@ -38,8 +38,9 @@ class YawnTracker:
 
     Durations come from frame timestamps (ms), so they are correct for video and camera alike.
 
-    mar_threshold: MAR above this value counts as "mouth open". Defaults come from measurements on the 307 YawDD
-                    Mirror videos (see README): 0.4 / 0.5 / 1 s / 0.2 s.
+    mar_threshold: MAR above this value counts as "mouth open". The defaults (0.35 / 0.5 / 1.2 s / 0.2 s) were chosen
+                    with a participant-wise cross-validation against the YawDD+ labels of the 320 YawDD mirror videos
+                    (tools/tune_yawn.py; see README), under the condition of at most 1 false yawn per talking video.
     peak_threshold: To be a yawn the opening must also reach this MAR at least once (a wide opening). It keeps
                     ordinary speech, which stays open at a moderate MAR, from counting. Never below mar_threshold.
     min_duration_s: The mouth must stay open this long to count as a yawn; the event is reported at the
@@ -50,7 +51,7 @@ class YawnTracker:
                     mouth) does not end the open state; the lost time still counts as open time.
     """
 
-    def __init__(self, mar_threshold=0.4, min_duration_s=1.0, gap_tolerance_s=0.2, face_loss_tolerance_s=0.5,
+    def __init__(self, mar_threshold=0.35, min_duration_s=1.2, gap_tolerance_s=0.2, face_loss_tolerance_s=0.5,
                  peak_threshold=0.5):
         self.mar_threshold = mar_threshold
         self.peak_threshold = max(peak_threshold, mar_threshold)
@@ -104,10 +105,12 @@ class YawnTracker:
                 self._peak = 0.0
             self._peak = max(self._peak, mar)
             self._last_open_ms = timestamp_ms
-        elif self._open_start_ms is not None \
+            # only a frame in which the mouth is open can complete a yawn (not a frame inside a short dip)
+            return self._maybe_report(timestamp_ms)
+        if self._open_start_ms is not None \
                 and (timestamp_ms - self._last_open_ms) / 1000.0 > self.gap_tolerance_s:
             self._close(self._last_open_ms)
-        return self._maybe_report(timestamp_ms)
+        return []
 
     def finish(self):
         """Call when the video ends so that a yawn still in progress gets its final duration."""
@@ -117,7 +120,8 @@ class YawnTracker:
     def _maybe_report(self, timestamp_ms):
         if self._open_start_ms is None or self._reported:
             return []
-        if (timestamp_ms - self._open_start_ms) / 1000.0 + 0.001 < self.min_duration_s                 or self._peak < self.peak_threshold:
+        open_s = (timestamp_ms - self._open_start_ms) / 1000.0
+        if open_s + 0.001 < self.min_duration_s or self._peak < self.peak_threshold:
             return []
         self._reported = True
         self.yawn_count += 1
