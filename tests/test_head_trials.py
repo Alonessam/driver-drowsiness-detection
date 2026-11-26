@@ -71,6 +71,22 @@ def test_face_loss_is_counted_in_the_diagnostics():
     assert not flow.results[0].caught and flow.results[0].frames_without_face > 50
 
 
+def test_a_real_nod_in_which_the_face_is_lost_is_caught():
+    # in the live test the face disappeared a moment after the forward movement started
+    def person(command_t, t):
+        if command_t is None:
+            return STRAIGHT
+        elapsed = t - command_t
+        if elapsed < 0.7:
+            return STRAIGHT
+        if elapsed < 0.7 + 0.6:                                 # the forward movement: 12 -> 28 degrees in 0.6 s
+            return STRAIGHT + (elapsed - 0.7) / 0.6 * 16
+        return STRAIGHT + 16
+    flow = run_session(person, trials=3, face_loss=lambda command_t, t: t - command_t > 1.3 and t - command_t < 3.4)
+    assert all(r.caught for r in flow.results)
+    assert all(r.frames_without_face > 40 for r in flow.results)
+
+
 def test_a_head_drop_before_any_command_is_a_false_alarm():
     def person(command_t, t):
         if command_t is None and 3.6 < t < 6.5:

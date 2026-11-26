@@ -6,6 +6,10 @@ for the 3 s calibration. At the HIGH beep nod your head forward (chin towards th
 straight again. For every trial it records whether the system reported the head drop. NO IMAGE IS SAVED; only numbers
 (angles and the result table) are written.
 
+When the head really falls forward the face detector usually loses the face for a few seconds. That is expected: a face that
+disappears right after a quick forward movement counts as the head being down (see README). The result table therefore also
+lists the frames without a face of every trial.
+
 Usage:
     python tools/head_test.py [--trials 10] [--duration 3.5] [--show-video]
 

@@ -80,19 +80,29 @@ class HeadTracker:
 
     calibration_s: time at the start in which the normal pose is measured (median).
     gap_tolerance_s: short returns below the angle (noise) shorter than this do not end the drop.
-    face_loss_tolerance_s: a face lost for a shorter time while the head is down does not end the drop.
     smooth_frames: the pitch is the median of the last frames (removes single-frame solvePnP jumps).
+
+    When the head really falls forward (chin towards the chest) the face detector usually loses the face: in the live
+    test of this project the face was missing for about 3.5 s in 9 of 10 trials, after a quick forward movement of 10 to
+    20 degrees, so the angle never reached 20 degrees. A face that disappears right after a forward movement therefore
+    counts as the head being down: if the last tracked forward deviation was at least `lost_min_deg` and it had risen by at
+    least `lost_rise_deg` in the last `history_s` seconds, the head is treated as down for as long as the face is missing
+    (at most `max_lost_s`), and a head drop is reported once that lasts `hold_s`. A face lost without such a movement
+    (a hand, turning away) is not a head drop.
     """
 
-    def __init__(self, calibration_s=3.0, drop_deg=20.0, hold_s=1.0, gap_tolerance_s=0.2,
-                 face_loss_tolerance_s=0.5, smooth_frames=3, min_samples=10):
+    def __init__(self, calibration_s=3.0, drop_deg=20.0, hold_s=1.0, gap_tolerance_s=0.2, smooth_frames=3,
+                 min_samples=10, lost_min_deg=5.0, lost_rise_deg=3.0, history_s=0.6, max_lost_s=15.0):
         self.calibration_s = calibration_s
         self.drop_deg = drop_deg
         self.hold_s = hold_s
         self.gap_tolerance_s = gap_tolerance_s
-        self.face_loss_tolerance_s = face_loss_tolerance_s
         self.smooth_frames = smooth_frames
         self.min_samples = min_samples
+        self.lost_min_deg = lost_min_deg
+        self.lost_rise_deg = lost_rise_deg
+        self.history_s = history_s
+        self.max_lost_s = max_lost_s
         self.reset()
 
     def reset(self):
@@ -108,6 +118,9 @@ class HeadTracker:
         self._last_seen_ms = None
         self._reported = False
         self._peak = 0.0
+        self._history = deque()        # (timestamp_ms, deviation) of the last history_s seconds
+        self._lost_drop = False        # the head is treated as down because the face disappeared after a forward movement
+        self._lost_start_ms = None
 
     @property
     def is_calibrated(self):
@@ -132,10 +145,7 @@ class HeadTracker:
         """Processes one frame. pitch: head pitch in degrees, or None if there is no face. Returns the new events."""
         if pitch is None:
             self.deviation = None
-            if self._drop_start_ms is not None and self._last_seen_ms is not None \
-                    and (timestamp_ms - self._last_seen_ms) / 1000.0 > self.face_loss_tolerance_s:
-                self._close()
-            return []
+            return self._face_lost(timestamp_ms)
         self._last_seen_ms = timestamp_ms
         self._recent.append(pitch)
         smooth = float(median(self._recent))
@@ -144,6 +154,10 @@ class HeadTracker:
             return []
 
         self.deviation = smooth - self.baseline
+        self._lost_drop = False
+        self._history.append((timestamp_ms, self.deviation))
+        while self._history and timestamp_ms - self._history[0][0] > self.history_s * 1000:
+            self._history.popleft()
         if self.deviation > self.drop_deg:
             if self._drop_start_ms is None:
                 self._drop_start_ms = timestamp_ms
@@ -156,6 +170,35 @@ class HeadTracker:
                 and (timestamp_ms - self._last_down_ms) / 1000.0 > self.gap_tolerance_s:
             self._close()
         return []
+
+    def _face_lost(self, timestamp_ms):
+        """One frame without a face (see the class docstring for the rule)."""
+        if self._lost_drop:                                   # already treated as down: still down
+            if (timestamp_ms - self._lost_start_ms) / 1000.0 > self.max_lost_s:
+                self._close()
+                return []
+            self._last_down_ms = timestamp_ms
+            return self._maybe_report(timestamp_ms)
+        if self._drop_start_ms is not None:                   # a tracked drop was in progress and the face disappeared
+            self._lost_drop, self._lost_start_ms = True, timestamp_ms
+            self._last_down_ms = timestamp_ms
+            return self._maybe_report(timestamp_ms)
+        if self._forward_movement_before_loss(timestamp_ms):  # nodded forward and the face disappeared
+            self._drop_start_ms = timestamp_ms
+            self._reported = False
+            self._peak = self._history[-1][1]
+            self._last_down_ms = timestamp_ms
+            self._lost_drop, self._lost_start_ms = True, timestamp_ms
+            return self._maybe_report(timestamp_ms)
+        return []
+
+    def _forward_movement_before_loss(self, timestamp_ms):
+        if not self.is_calibrated or self._last_seen_ms is None or len(self._history) < 2:
+            return False
+        if (timestamp_ms - self._last_seen_ms) / 1000.0 > 0.3:      # only judged at the moment the face disappears
+            return False
+        last = self._history[-1][1]
+        return last >= self.lost_min_deg and last - self._history[0][1] >= self.lost_rise_deg
 
     def finish(self):
         """Call when the video ends so that a head drop still in progress gets its final duration."""
@@ -187,3 +230,4 @@ class HeadTracker:
         self._drop_start_ms = None
         self._last_down_ms = None
         self._reported = False
+        self._lost_drop = False

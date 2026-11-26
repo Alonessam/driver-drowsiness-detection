@@ -134,12 +134,50 @@ def test_single_frame_jump_is_smoothed_away(tracker):
     assert tracker.drop_count == 0
 
 
-def test_short_face_loss_keeps_the_drop_and_long_loss_ends_it(tracker):
+def test_short_face_loss_during_a_tracked_drop_keeps_it(tracker):
     simulate(tracker, [(1.0, 12.0), (0.8, 42.0), (0.3, None), (0.8, 42.0), (1.0, 12.0)], t0_s=3.5)
     assert tracker.drop_count == 1
-    t2 = HeadTracker()
-    simulate(t2, [(3.5, 12.0), (1.0, 12.0), (0.6, 42.0), (1.5, None), (0.6, 42.0), (1.0, 12.0)])
-    assert t2.drop_count == 0
+
+
+# the real head falls forward and the face detector loses the face (seen in the live test)
+NOD = [(0.2, 14.0), (0.2, 20.0), (0.2, 26.0)]       # a quick forward movement of 14 degrees, below the 20 degree limit
+
+
+def test_face_lost_after_a_forward_movement_is_a_head_drop(tracker):
+    _, events = simulate(tracker, [(1.0, 12.0)] + NOD + [(2.5, None), (1.5, 12.0)], t0_s=3.5)
+    assert [e.kind for e in events] == [HEAD_DROP]
+    assert tracker.drop_count == 1
+    assert not tracker.is_down                          # the head is up again at the end
+    assert tracker.events[0].duration_ms >= 2000
+
+
+def test_the_drop_is_reported_after_the_hold_time_of_the_lost_face(tracker):
+    _, events = simulate(tracker, [(1.0, 12.0)] + NOD + [(0.8, None)], t0_s=3.5)
+    assert events == []                                  # lost for only 0.8 s
+    _, events = simulate(tracker, [(0.4, None)], t0_s=3.5 + 1.0 + 0.6 + 0.8)
+    assert len(events) == 1 and tracker.is_down
+
+
+def test_face_lost_without_a_forward_movement_is_not_a_head_drop(tracker):
+    simulate(tracker, [(2.0, 12.0), (4.0, None), (1.0, 12.0)], t0_s=3.5)
+    assert tracker.drop_count == 0
+
+
+def test_face_lost_after_looking_up_is_not_a_head_drop(tracker):
+    simulate(tracker, [(1.0, 12.0), (0.2, 6.0), (0.2, 0.0), (0.2, -6.0), (3.0, None), (1.0, 12.0)], t0_s=3.5)
+    assert tracker.drop_count == 0
+
+
+def test_short_loss_after_a_forward_movement_is_not_a_head_drop(tracker):
+    simulate(tracker, [(1.0, 12.0)] + NOD + [(0.5, None), (1.0, 12.0)], t0_s=3.5)
+    assert tracker.drop_count == 0
+
+
+def test_a_lost_face_that_never_returns_stops_counting_after_the_maximum(tracker):
+    t, _ = simulate(tracker, [(1.0, 12.0)] + NOD + [(3.0, None)], t0_s=3.5)
+    assert tracker.drop_count == 1 and tracker.is_down
+    simulate(tracker, [(20.0, None)], t0_s=t)
+    assert tracker.drop_count == 1 and not tracker.is_down
 
 
 def test_no_events_without_a_face_and_reset(tracker):

@@ -169,3 +169,24 @@ def test_short_face_loss_does_not_inflate_a_blink(tracker):
     _, events = simulate(tracker, [(1.0, OPEN), (0.2, CLOSED), (0.2, None), (1.0, OPEN)], t0_s=3.5)
     assert [e.kind for e in events] == [BLINK]
     assert events[0].duration_ms < 400
+
+
+def test_a_two_frame_dip_at_30_fps_is_a_fast_blink(tracker):
+    # 2 frames = 0.067 s: fast blinks of this length were missed with the old 0.10 s minimum
+    simulate(tracker, [(1.0, OPEN), (2 / FPS, CLOSED), (1.0, OPEN)], t0_s=3.5)
+    assert tracker.blink_count == 1
+
+
+def test_a_single_closed_frame_is_never_a_blink_even_at_a_low_frame_rate():
+    t = EyeTracker()
+    step = 1 / 15                                     # one frame lasts 0.067 s, as long as the minimum blink time
+    now = 0.0
+    for _ in range(round(3.5 * 15)):
+        t.update(now * 1000, OPEN)
+        now += step
+    t.update(now * 1000, CLOSED)
+    now += step
+    for _ in range(15):
+        t.update(now * 1000, OPEN)
+        now += step
+    assert t.blink_count == 0

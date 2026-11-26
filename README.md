@@ -16,7 +16,7 @@ documentation (WP6-WP8) are planned.
 - **Yawn tracking (MAR):** mouth aspect ratio, a yawn counter, the number of yawns in the last 5 minutes and a
   10-second MAR graph.
 - **Head pose (solvePnP):** pitch, yaw and roll from six landmarks; a head drop (more than 20 degrees forward from the
-  calibration pose for at least 1 s) is detected.
+  calibration pose for at least 1 s, or the face disappearing for 1 s right after a forward movement) is detected.
 - **PERCLOS:** the share of closed-eye time in the last 60 s.
 - **Decision and alarm:** NORMAL / ATTENTION / FATIGUED from the indicators above, with an audible alarm while
   FATIGUED; every event is written with its time to a CSV file in `logs/`.
@@ -57,12 +57,15 @@ alarm, `q` / `ESC` / window close button quit.
 ATTENTION (visual warning): 3 or more yawns in the last 5 minutes, or PERCLOS above 15 %. Otherwise NORMAL.
 FATIGUED is kept for 1.5 s after its last cause so the alarm does not stutter. PERCLOS is only used once 20 s of
 the 60 s window have been observed. During the 3 s calibration the state is always NORMAL. In sunglasses mode only
-yawns and head drops count. The head drop is measured against the pose in the first 3 s, so sit upright at the start.
+yawns and head drops count. The head drop is measured against the pose in the first 3 s, so sit upright at the start. When the head really falls forward
+the face detector usually loses the face (in the live test about 3.5 s in 9 of 10 trials, after a forward movement of only
+10-20 degrees), so a face that disappears right after a quick forward movement counts as the head being down; a face lost
+without such a movement (a hand, turning away) does not.
 
 **Eyes.** During calibration (first 3 s) look at the camera with open eyes. The EAR threshold is the median
-EAR multiplied by 0.72 (limited to 0.10-0.28). A closure of 0.10-0.40 s is a **blink**, 0.40-1.5 s a
+EAR multiplied by 0.72 (limited to 0.10-0.28). A closure of 0.066-0.40 s (at least 2 closed frames) is a **blink**, 0.40-1.5 s a
 **slow blink**, and an eye closure that reaches **1.5 s** raises a **long eye closure** warning while the eyes
-are still closed. Dips shorter than 0.10 s are treated as noise. A face lost for less than 0.3 s during a
+are still closed. Shorter dips and single closed frames are treated as noise. A face lost for less than 0.3 s during a
 closure does not end it; a longer loss discards it.
 
 **Mouth.** MAR = ||p13 - p14|| / ||p78 - p308|| (inner lips over inner mouth corners). The mouth counts as open
@@ -149,16 +152,16 @@ total; label them with `eye_tests.bat` option 1 and evaluate with option 3.
 | Face found in frame (YawDD, 349 videos) | 99.4 % | share of frames with a face, **not** landmark accuracy |
 | Face found in frame (UTA-RLDD, 18 videos, first 300 frames each) | 99.9 % | 6 participants x 3 states; phone videos, shown only in privacy mode |
 | Processing speed | about 84 fps (detection only), 63 fps with trackers, drawing and graphs | CPU only; target is 15 fps; `docs/performance_report.md` reports 48 fps for the first 400 frames of one video including model start-up |
-| Blink detection (5 videos, 32 labeled blinks) | 93.8 % recall, 90.9 % precision | 2 missed, 3 false alarms; the first labeling round gave 91.2 % / 93.9 % (34 labels), agreement between the two rounds 92.3 % |
+| Blink detection (15 videos, 104 labeled blinks) | 86.5 % recall, 85.7 % precision, F1 86.1 % | the first 5 videos alone: 96.9 % recall (31 of 32); the 10 videos added later and never used for any tuning before: 81.9 % (59 of 72); leave-one-video-out validation of the parameters: 86.5 % |
 | Controlled long-closure test | 10 of 10 caught (100 %) | 3.5 s closure commands, one person (the developer), one session; no long-closure alarm outside the commands; an earlier attempt with 2.5 s commands failed because of the test design |
 | Yawn detection, labeled recall (5 videos) | 100 % (7 of 7 labeled yawns), no extra detections | very small sample |
 | Yawn detection against YawDD+ (320 mirror videos, 160 yawns of at least 1 s) | precision 98.5 %, recall 84.4 %, **F1 90.9 %** | 5-fold cross-validation over participants: F1 90.3 %; dash camera (24 videos, never used for choosing): F1 89.6 % |
 | False yawns, 100 YawDD talking videos | 3 in total, at most 1 per video (target met in all 100) | rule 0.35 / 0.5 / 1.2 s / 0.2 s (see below) |
 | False yawns, 105 YawDD normal videos | 0 | |
 | Alarm delay after 1.5 s of closed eyes | at most 0.03 s (10 live camera trials); the alarm thread starts beeping within a few ms | WP4 target: at most 0.5 s; the delay is at most one frame |
-| False alarms, normal driving without sunglasses (92 YawDD videos, 32 min) | 0.09 per minute (3 alarms, all in one video) | WP4 target: below 1 per minute; talking videos 0.66 per minute, see below |
+| False alarms, normal driving without sunglasses (92 YawDD videos, 32 min) | 0.12 per minute (4 alarms in 2 videos: 2 eyes closed, 2 head drop) | WP4 target: below 1 per minute; talking videos 0.68 per minute, see below |
 | PERCLOS on UTA-RLDD (6 participants, alert vs drowsy) | higher in the drowsy video for 5 of 6 participants (alert 1.3-4.5 %, drowsy 3.4-16.8 %) | person dependent, see below |
-| Controlled head drop test (nod forward over 20 degrees) | not run yet | `system_tests.bat` option 1; angle estimation itself is checked with synthetic projections (error below 1 degree) |
+| Controlled head drop test (nod forward over 20 degrees) | first live test 0 of 10 (the face is lost during a real nod); after the rule for a lost face the recorded numbers of that test give 10 of 10, but that is not an independent test | the live test must be repeated (`system_tests.bat` option 1); the angle estimation itself is checked with synthetic projections (error below 1 degree) |
 
 6 of the 349 YawDD videos are below 90 % face found (84.1-89.9 %, all mirror camera; none is one of the 10 test
 videos, whose rates are 96.6-100 %).
@@ -201,37 +204,40 @@ difference is large for two participants (alert 1.5 % / 4.3 %, drowsy 14.9 % / 1
 drowsy one (3.4 %). So PERCLOS alone is a weak and person dependent indicator here, which is why the decision combines it
 with the eye closure, yawn and head drop indicators.
 
-The proposal's starting thresholds (ATTENTION above 10 %, FATIGUED above 15 %) gave 1.01 alarms per minute in the 90 YawDD
-talking videos of drivers without sunglasses (speaking and smiling narrow the eyes), 0.12 per minute in the normal driving
+The proposal's starting thresholds (ATTENTION above 10 %, FATIGUED above 15 %) gave 1.03 alarms per minute in the 90 YawDD
+talking videos of drivers without sunglasses (speaking and smiling narrow the eyes), 0.16 per minute in the normal driving
 videos. `tools/tune_perclos.py` replays the complete system with other thresholds: **ATTENTION above 15 %, FATIGUED above
-20 %** gives 0.66 alarms per minute in talking videos and 0.09 in normal driving, and still raises the alarm for 9.1 % of
+20 %** gives 0.68 alarms per minute in talking videos and 0.12 in normal driving, and still raises the alarm for 9.1 % of
 the time of the drowsy UTA-RLDD videos (12.0 % with the old thresholds) against 0.0 % of the alert ones. The choice is a
 trade-off made on the same videos it is measured on.
 
-### Fixed versus personal EAR threshold
+### Blink parameters and the personal EAR threshold (WP2, re-examined with 15 videos in WP5)
 
-On the 5 labeled blink videos a fixed threshold of 0.21 (the example value in the project plan) finds 79.4 % / 84.4 %
-of the blinks (first / second labeling round, no false alarms), the personal threshold (0.72 x median EAR of the
-first 3 s) finds 91.2 % / 93.8 %. A fixed 0.23 would give 94.1 % / 96.9 %, so on these videos the benefit of the
-calibration over a well chosen fixed value is not proven; it mainly protects against a badly chosen value and
-against people whose normal EAR differs (the personal threshold was 0.217 on one test video and 0.247 in the
-controlled test with the laptop camera).
+With the first 5 labeled videos the detector found 93.8 % of the blinks. When 10 more blink test videos were picked with a
+fixed rule and labeled, the same detector found only 76.0 % of the 104 blinks in all 15 videos (about 68 % in the 10 new
+ones), so the first result had been too optimistic. Most missed blinks were dips that lasted only 2 frames (0.067 s at
+30 fps) and were thrown away by the minimum blink time of 0.10 s.
 
-### Blink threshold: what was tried and why it stays as it is
+A grid over the threshold ratio (0.72-0.88) and the minimum blink time (0.033, 0.066, 0.10 s) was evaluated on all 15
+videos. A minimum of **0.066 s together with at least 2 closed frames** (single noisy frames never count, at any frame
+rate) with the ratio 0.72 gives 86.5 % recall, 85.7 % precision and F1 86.1 % (before: 76.0 % / 85.9 % / 80.6 %). Leave-one-video-out validation
+(the setting is chosen on 14 videos and measured on the 15th) picks this setting every time and gives the same 86.5 % /
+85.7 %. A higher ratio or a minimum of one frame (0.033 s) adds many false alarms (precision 66-81 %). A relative rule
+(EAR divided by the open-eye level of the last 5 or 10 s) was worse (F1 76-79 % in leave-one-video-out). On the first 5 videos the
+earlier attempts to catch two very shallow blinks (lowest EAR 0.197 and 0.230 against a threshold of 0.217), by changing the
+ratio, with a relative rule or with the `eyeBlinkLeft/Right` blendshape scores of the Face Landmarker, did not give a robust
+gain either: the blendshape variant worked only in a narrow band (ratio 0.70: 0 false alarms; 0.68 loses recall, 0.74 adds
+false alarms) and the scores of those two blinks (0.40, 0.42) were not above the video's normal noise.
 
-The two blinks missed in `25-MaleGlasses-Normal` are very shallow (lowest EAR 0.197 and 0.230 against a threshold
-of 0.217). Raising the threshold ratio (0.75-0.82) or lowering the minimum blink duration to 0.066 s catches them
-but adds false alarms (precision 91 % -> 84-89 %) and raises the blink rate measured on the 105 normal videos from
-18 to 20-23 per minute. In a leave-one-video-out check (settings chosen on 4 videos, tested on the 5th) the changed
-settings gave no better recall and a lower precision (81 % against 91 %). Two other approaches were tried on the
-same 5 videos: (1) a relative rule (EAR divided by the open-eye level of the last 2-5 s) fixes `25-MaleGlasses` but
-loses two blinks in `12-FemaleNoGlasses`, so the totals do not improve; (2) the Face Landmarker `eyeBlinkLeft/Right`
-blendshape scores give the same recall with fewer false alarms at one setting, but only in a narrow band (a ratio of
-0.70 gives 0 false alarms and 93.8 % recall, 0.68 drops recall to 78 %, 0.74 gives 4 false alarms), and the two
-shallow blinks have scores (0.40, 0.42) that are not above the video's normal noise (95th percentile 0.39), so no
-method separates them. The defaults (ratio 0.72, 0.10 s) were therefore kept; partial blinks that do not pass the
-threshold are a known limitation. A fair comparison of these methods needs the 15 labeled videos planned for the
-performance evaluation work package, split into tuning and test videos.
+14 labeled blinks are still missed, 9 of them in two videos of men with glasses (6 and 3 missed blinks) where the EAR at the
+labeled time barely changes (about 14-19 % below the open-eye level): very shallow or partial blinks, or blinks that the
+landmarks do not follow behind glasses.
+
+**Fixed versus personal threshold.** On the same 15 videos a fixed EAR threshold of 0.21 (the example value in the project plan) gives
+81.7 % recall and 81.7 % precision (F1 81.7 %), the best fixed value 0.18 gives F1 82.4 %, 0.23 gives 80.6 % and 0.27
+gives 69.1 %; the personal threshold (0.72 x median EAR of the first 3 s) gives F1 86.1 %. The personal thresholds of the 15 videos
+range from 0.155 to 0.257, so no single fixed value fits everybody; the calibration is worth about 4 percentage points of F1 here and
+protects against badly chosen values.
 
 Run the unit tests with:
 

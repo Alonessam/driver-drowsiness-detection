@@ -49,7 +49,10 @@ class EyeTracker:
     calibration_s: Time at the start in which the normal EAR is measured. The median is used so that
                    blinks do not affect it; threshold = median x threshold_ratio.
     blink_min_s / blink_max_s: Closures in this range count as a "blink"; shorter ones are treated
-                   as noise and ignored.
+                   as noise and ignored. The default minimum of 0.066 s (2 frames at 30 fps) was chosen on 15
+                   labeled videos with leave-one-video-out validation: 0.10 s missed many fast blinks.
+    min_closed_frames: a blink also needs at least this many closed frames, so a single noisy frame is never a blink
+                   (at a low frame rate one frame can last longer than blink_min_s).
     long_closure_s: If the eyes stay closed longer than this, a "long eye closure (microsleep)" event is
                    emitted (while the eyes are still closed, at the moment the time is reached).
     Closures longer than a blink but shorter than a long closure count as a "long blink" (slow blink).
@@ -58,8 +61,8 @@ class EyeTracker:
     """
 
     def __init__(self, calibration_s=3.0, threshold_ratio=0.72, threshold_min=0.10, threshold_max=0.28,
-                 blink_min_s=0.10, blink_max_s=0.40, long_closure_s=1.5, min_samples=10,
-                 face_loss_tolerance_s=0.3):
+                 blink_min_s=0.066, blink_max_s=0.40, long_closure_s=1.5, min_samples=10,
+                 face_loss_tolerance_s=0.3, min_closed_frames=2):
         self.calibration_s = calibration_s
         self.threshold_ratio = threshold_ratio
         self.threshold_min, self.threshold_max = threshold_min, threshold_max
@@ -67,6 +70,7 @@ class EyeTracker:
         self.long_closure_s = long_closure_s
         self.min_samples = min_samples
         self.face_loss_tolerance_s = face_loss_tolerance_s
+        self.min_closed_frames = min_closed_frames
         self.reset_calibration()
 
     def reset_calibration(self):
@@ -82,6 +86,7 @@ class EyeTracker:
         self._samples = []
         self._calibration_start_ms = None
         self._closed_start_ms = None
+        self._closed_frames = 0
         self._long_reported = False
         self._last_seen_ms = None
         self._last_closed_ms = None
@@ -131,8 +136,10 @@ class EyeTracker:
         if ear < self.threshold:  # eyes closed
             if self._closed_start_ms is None:
                 self._closed_start_ms = timestamp_ms
+                self._closed_frames = 0
                 self._long_reported = False
                 self._gap_seen = False
+            self._closed_frames += 1
             self._last_closed_ms = timestamp_ms
             elapsed = (timestamp_ms - self._closed_start_ms) / 1000.0
             if elapsed + TOLERANCE_S >= self.long_closure_s and not self._long_reported:
@@ -144,7 +151,8 @@ class EyeTracker:
             end_ms = self._last_closed_ms if self._gap_seen else timestamp_ms
             duration = (end_ms - self._closed_start_ms) / 1000.0
             if not self._long_reported:  # a long closure was already reported, do not count it again
-                if self.blink_min_s - TOLERANCE_S <= duration <= self.blink_max_s + TOLERANCE_S:
+                if self.blink_min_s - TOLERANCE_S <= duration <= self.blink_max_s + TOLERANCE_S \
+                        and self._closed_frames >= self.min_closed_frames:
                     self.blink_count += 1
                     new_events.append(EyeEvent(BLINK, self._closed_start_ms, duration * 1000))
                 elif self.blink_max_s < duration < self.long_closure_s - TOLERANCE_S:

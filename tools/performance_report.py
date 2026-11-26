@@ -301,6 +301,11 @@ def main():
             last = [r for r in hr if r["date"] == hr[-1]["date"]]
             caught = sum(r["caught"] == "yes" for r in last)
             md.append(f"- Head drop over 20 degrees: {caught} of {len(last)} caught ({100 * caught / len(last):.0f} %).")
+            if caught / len(last) < 0.9:
+                md.append("  This was the first live test: during a real forward nod the face detector lost the face, so the angle "
+                          "rule alone saw nothing. The rule for a face that disappears right after a forward movement was added "
+                          "afterwards; replaying the recorded numbers of that test with it catches 10 of 10, but that is not an "
+                          "independent test. The live test has to be repeated.")
         md.append("")
 
     # ---- PERCLOS on UTA-RLDD
