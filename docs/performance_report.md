@@ -116,31 +116,39 @@ solvePnP pitch against MediaPipe's own head pose on 16 videos (`tools/validate_h
 
 The first row is the rule used by the application. The cross-validated F1 over participants is printed by the tool (about 90 %).
 
-## Threshold search for the PERCLOS rules
+## Search for the PERCLOS settings
 
-The complete system replayed with other PERCLOS thresholds (`tools/tune_perclos.py`): alarms per minute in the YawDD videos of drivers without sunglasses, and the share of the time in which the PERCLOS rule alone sounds the alarm in the UTA-RLDD videos.
+The complete system replayed with other PERCLOS settings (`tools/tune_perclos.py`): the closure level (EAR below this fraction of the normal EAR counts as closed; the blink threshold uses 0.72, the classical PERCLOS P80 is much stricter), and the PERCLOS thresholds. Columns: alarms per minute in the YawDD videos of drivers without sunglasses, and the share of the time in which the PERCLOS rule alone sounds the alarm in the UTA-RLDD videos, (A) calibrated on the first 3 s of each video, (B) with the normal EAR of the participant's alert video, as a saved driver profile would give it. Only the rows in which ATTENTION is 75 % of FATIGUED are listed.
 
-| ATTENTION above | FATIGUED above | Normal: alarms/min | Talking: alarms/min | UTA alert | UTA low vigilant | UTA drowsy |
-|---|---|---|---|---|---|---|
-| 10 % | 15 % | 0.16 | 1.03 | 0.5 % | 2.5 % | 12.0 % |
-| 10 % | 20 % | 0.12 | 0.68 | 0.0 % | 2.0 % | 9.1 % |
-| 10 % | 25 % | 0.12 | 0.61 | 0.0 % | 1.6 % | 5.4 % |
-| 10 % | 30 % | 0.12 | 0.55 | 0.0 % | 1.5 % | 3.7 % |
-| 10 % | 40 % | 0.12 | 0.59 | 0.0 % | 1.2 % | 1.7 % |
-| 15 % | 20 % | 0.12 | 0.68 | 0.0 % | 2.0 % | 9.1 % |
-| 15 % | 25 % | 0.12 | 0.61 | 0.0 % | 1.6 % | 5.4 % |
-| 15 % | 30 % | 0.12 | 0.55 | 0.0 % | 1.5 % | 3.7 % |
-| 15 % | 40 % | 0.12 | 0.59 | 0.0 % | 1.2 % | 1.7 % |
-| 20 % | 25 % | 0.12 | 0.61 | 0.0 % | 1.6 % | 5.4 % |
-| 20 % | 30 % | 0.12 | 0.55 | 0.0 % | 1.5 % | 3.7 % |
-| 20 % | 40 % | 0.12 | 0.59 | 0.0 % | 1.2 % | 1.7 % |
+| Closure level | ATTENTION above | FATIGUED above | Normal: alarms/min | Talking: alarms/min | UTA alert (A) | UTA drowsy (A) | UTA drowsy (B) |
+|---|---|---|---|---|---|---|---|
+| 0.3 | 1.5 % | 2 % | 0.40 | 1.55 | 1.1 % | 30.1 % | 29.5 % |
+| 0.3 | 2.2 % | 3 % | 0.22 | 1.31 | 0.0 % | 14.7 % | 14.6 % |
+| 0.3 | 3.0 % | 4 % | 0.16 | 1.12 | 0.0 % | 7.8 % | 8.2 % |
+| 0.3 | 3.8 % | 5 % | 0.12 | 1.01 | 0.0 % | 5.0 % | 5.7 % |
+| 0.3 | 5.3 % | 7 % | 0.12 | 0.77 | 0.0 % | 3.3 % | 3.8 % |
+| 0.4 | 2.2 % | 3 % | 0.37 | 1.44 | 0.2 % | 18.7 % | 20.5 % |
+| 0.4 | 3.0 % | 4 % | 0.25 | 1.20 | 0.0 % | 11.5 % | 11.8 % |
+| 0.4 | 3.8 % | 5 % | 0.16 | 1.09 | 0.0 % | 7.4 % | 8.1 % |
+| 0.4 | 5.3 % | 7 % | 0.12 | 0.90 | 0.0 % | 4.6 % | 6.0 % |
+| 0.4 | 7.5 % | 10 % | 0.12 | 0.61 | 0.0 % | 3.6 % | 3.8 % |
+| 0.5 | 3.8 % | 5 % | 0.28 | 1.31 | 0.7 % | 13.8 % | 16.5 % |
+| 0.5 | 5.3 % | 7 % | 0.19 | 1.07 | 0.0 % | 6.6 % | 10.3 % |
+| 0.5 | 7.5 % | 10 % | 0.12 | 0.79 | 0.0 % | 4.3 % | 5.5 % |
+| 0.5 | 9.0 % | 12 % | 0.12 | 0.66 | 0.0 % | 3.9 % | 4.1 % |
+| 0.5 | 11.2 % | 15 % | 0.12 | 0.59 | 0.0 % | 3.7 % | 3.8 % |
+| 0.72 | 11.2 % | 15 % | 0.16 | 1.03 | 0.5 % | 12.0 % | 17.7 % |
+| 0.72 | 15.0 % | 20 % | 0.12 | 0.68 | 0.0 % | 9.1 % | 14.1 % |
+| 0.72 | 18.8 % | 25 % | 0.12 | 0.61 | 0.0 % | 5.4 % | 13.1 % |
+
+A stricter closure level raises the ratio of drowsy to alert PERCLOS, but the false alarms of talking drivers rise in the same proportion: at the same talking false alarm rate (about 0.65 per minute) the blink level 0.72 with the thresholds 15 % / 20 % keeps the alarm sounding for the longest time in the drowsy videos, so it stayed. The saved profile (B) raises that time from 9.1 % to 14.1 % at the same thresholds, with no alarm time in the alert videos.
 
 ## Speed (CPU only)
 
 | Pipeline | Frames per second |
 |---|---|
-| detection only | 59 |
-| complete monitor | 52 |
+| detection only | 66 |
+| complete monitor | 62 |
 
 Target: at least 15 frames per second. These numbers come from the first 400 frames of one video including the start-up of the model; `measure_detection.py` over all 349 YawDD videos gave about 84 frames per second for the detection alone.
 

@@ -20,6 +20,8 @@ documentation (WP6-WP8) are planned.
 - **PERCLOS:** the share of closed-eye time in the last 60 s.
 - **Decision and alarm:** NORMAL / ATTENTION / FATIGUED from the indicators above, with an audible alarm while
   FATIGUED; every event is written with its time to a CSV file in `logs/`.
+- **Driver profile:** the normal EAR of a rested driver can be kept between drives (`--profile NAME`), so a driver who is
+  already tired when the system starts is judged against the rested baseline.
 - **Sunglasses mode:** the eye based measures are switched off (the eyes are hidden); yawns and head drops still count.
 - Tools to measure the face detection rate, label blinks and yawns by hand, review the labels against the detections and
   evaluate the detectors, including a large evaluation against the YawDD+ labels (see WP5 below).
@@ -48,10 +50,11 @@ Install `opencv-contrib-python` only (do not also install `opencv-python`; the t
 .\.venv\Scripts\python.exe app.py --privacy                         # start in privacy mode
 .\.venv\Scripts\python.exe app.py --sunglasses                      # start with eye tracking off
 .\.venv\Scripts\python.exe app.py --no-sound --no-log               # no audible alarm, no session CSV
+.\.venv\Scripts\python.exe app.py --profile samet                  # use / create the saved normal EAR of this driver
 ```
 
 Keys: `g` toggle privacy mode, `r` recalibrate and reset counters, `s` toggle sunglasses mode, `m` mute / unmute the
-alarm, `q` / `ESC` / window close button quit.
+alarm, `p` save the calibration as the driver profile, `q` / `ESC` / window close button quit.
 
 **Decision (WP4).** FATIGUED (audible alarm): eyes closed longer than 1.5 s, or PERCLOS above 20 %, or a head drop.
 ATTENTION (visual warning): 3 or more yawns in the last 5 minutes, or PERCLOS above 15 %. Otherwise NORMAL.
@@ -234,6 +237,21 @@ videos. `tools/tune_perclos.py` replays the complete system with other threshold
 the time of the drowsy UTA-RLDD videos (12.0 % with the old thresholds) against 0.0 % of the alert ones. The choice is a
 trade-off made on the same videos it is measured on.
 
+**Closure level and driver profile (tested in WP5).** Two ways to strengthen PERCLOS were tried on the cached data.
+(1) A stricter closure level, closer to the classical PERCLOS that counts eyes that are 80 % closed (EAR below 0.30-0.50
+times the normal EAR instead of 0.72): the ratio of drowsy to alert PERCLOS rises (2.8 times at 0.72, 12 times at 0.30,
+6 of 6 participants higher in the drowsy video at 0.30 instead of 5 of 6), but the false alarms of talking drivers
+rise in the same proportion. With thresholds re-chosen for each level, the level 0.72 with 15 % / 20 % still keeps
+the alarm sounding for the longest time in the drowsy videos at the same talking false alarm rate (9.1 % of the time against at most 4.6 %
+for the stricter levels), so it was kept; `DrowsinessMonitor(perclos_ratio=...)` can still change it.
+(2) A **driver profile**: the normal EAR of a rested driver is saved (`app.py --profile NAME`, folder `profiles/`, one number
+and a date) and used from the first frame of the next drives. Calibrating on the first 3 s of every UTA-RLDD video, which
+for a drowsy video already shows drowsy eyes, gives an alarm time of 9.1 % in the drowsy videos; with the normal EAR of the alert
+video of the same participant, as a profile would give it, it is 14.1 % (low vigilant 4.7 % instead of 2.0 %), still 0.0 % in the
+alert videos (the YawDD videos have no second, rested recording of the same driver, so the effect of a profile on their false
+alarms could not be measured). The profile was adopted. It only helps when the profile was made
+while the driver was rested; the r key discards it for the current drive, the p key saves the current calibration as the profile.
+
 ### Blink parameters and the personal EAR threshold (WP2, re-examined with 15 videos in WP5)
 
 With the first 5 labeled videos the detector found 93.8 % of the blinks. When 10 more blink test videos were picked with a
@@ -295,7 +313,7 @@ Run the unit tests with:
 - `drowsiness/consent.py`: per-video image sharing permission (see below)
 - `drowsiness/head.py`: head pose (solvePnP) and head drop tracker; `drowsiness/perclos.py`: PERCLOS over 60 s
 - `drowsiness/decision.py`: NORMAL / ATTENTION / FATIGUED rules; `drowsiness/alarm.py`: audible alarm;
-  `drowsiness/session_log.py`: event CSV; `drowsiness/monitor.py`: everything together, used by the app, the
+  `drowsiness/session_log.py`: event CSV; `drowsiness/profile.py`: saved driver profile; `drowsiness/monitor.py`: everything together, used by the app, the
   evaluations and the tests
 - `drowsiness/dataset.py`, `drowsiness/metrics.py`, `drowsiness/evaluation.py`: YawDD file names and cache, precision /
   recall / F1 / confidence intervals, offline evaluation on the cached measurements

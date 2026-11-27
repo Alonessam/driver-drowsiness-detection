@@ -370,17 +370,25 @@ def main():
                "(about 90 %).", ""]
     pt = read_csv(ROOT / "perclos_tuning.csv")
     if pt:
-        md += ["## Threshold search for the PERCLOS rules", "",
-               "The complete system replayed with other PERCLOS thresholds (`tools/tune_perclos.py`): alarms per minute in the YawDD "
-               "videos of drivers without sunglasses, and the share of the time in which the PERCLOS rule alone sounds the alarm in "
-               "the UTA-RLDD videos.", "",
-               "| ATTENTION above | FATIGUED above | Normal: alarms/min | Talking: alarms/min | UTA alert | UTA low vigilant | UTA drowsy |",
-               "|---|---|---|---|---|---|---|"]
+        md += ["## Search for the PERCLOS settings", "",
+               "The complete system replayed with other PERCLOS settings (`tools/tune_perclos.py`): the closure level (EAR below this "
+               "fraction of the normal EAR counts as closed; the blink threshold uses 0.72, the classical PERCLOS P80 is much stricter), "
+               "and the PERCLOS thresholds. Columns: alarms per minute in the YawDD videos of drivers without sunglasses, and the share of "
+               "the time in which the PERCLOS rule alone sounds the alarm in the UTA-RLDD videos, (A) calibrated on the first 3 s of each "
+               "video, (B) with the normal EAR of the participant's alert video, as a saved driver profile would give it. "
+               "Only the rows in which ATTENTION is 75 % of FATIGUED are listed.", "",
+               "| Closure level | ATTENTION above | FATIGUED above | Normal: alarms/min | Talking: alarms/min | UTA alert (A) | UTA drowsy (A) | UTA drowsy (B) |",
+               "|---|---|---|---|---|---|---|---|"]
         for r in pt:
-            md.append(f"| {float(r['attention']) * 100:.0f} % | {float(r['fatigue']) * 100:.0f} % | {float(r['normal_alarms_per_min']):.2f} | "
-                      f"{float(r['talking_alarms_per_min']):.2f} | {float(r['uta_alert_perclos_alarm_time_pct']):.1f} % | "
-                      f"{float(r['uta_low_pct']):.1f} % | {float(r['uta_drowsy_pct']):.1f} % |")
-        md.append("")
+            if abs(float(r["attention"]) / float(r["fatigue"]) - 0.75) > 0.02:
+                continue
+            md.append(f"| {r['closure_ratio']} | {float(r['attention']) * 100:.1f} % | {float(r['fatigue']) * 100:.0f} % | "
+                      f"{float(r['normal_alarms_per_min']):.2f} | {float(r['talking_alarms_per_min']):.2f} | {float(r['uta_A_alert_pct']):.1f} % | "
+                      f"{float(r['uta_A_drowsy_pct']):.1f} % | {float(r['uta_B_drowsy_pct']):.1f} % |")
+        md += ["", "A stricter closure level raises the ratio of drowsy to alert PERCLOS, but the false alarms of talking drivers rise in the "
+               "same proportion: at the same talking false alarm rate (about 0.65 per minute) the blink level 0.72 with the thresholds 15 % / 20 % "
+               "keeps the alarm sounding for the longest time in the drowsy videos, so it stayed. The saved profile (B) raises that time "
+               "from 9.1 % to 14.1 % at the same thresholds, with no alarm time in the alert videos.", ""]
 
     # ---- speed
     if not args.skip_fps:

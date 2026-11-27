@@ -92,6 +92,16 @@ class EyeTracker:
         self._last_closed_ms = None
         self._gap_seen = False
         self.monitoring_start_ms = None
+        self._preset_normal = None
+
+    def preset_normal_ear(self, normal_ear):
+        """Starts already calibrated with a known normal EAR, e.g. from a saved driver profile.
+
+        The normal EAR of a rested driver is then used from the first frame on, even if the driver is already tired when the
+        system starts. reset_calibration() (the r key) throws it away and calibrates again.
+        """
+        self.reset_calibration()
+        self._preset_normal = float(normal_ear)
 
     @property
     def is_calibrated(self):
@@ -128,6 +138,8 @@ class EyeTracker:
             self._gap_seen = False
             return []
         self._last_seen_ms = timestamp_ms
+        if not self.is_calibrated and self._preset_normal is not None:
+            self._set_normal_ear(self._preset_normal, timestamp_ms)
         if not self.is_calibrated:
             self._calibration_step(timestamp_ms, ear)
             return []
@@ -171,7 +183,10 @@ class EyeTracker:
         elapsed = (timestamp_ms - self._calibration_start_ms) / 1000.0
         self.remaining_s = max(0.0, self.calibration_s - elapsed)
         if elapsed >= self.calibration_s and len(self._samples) >= self.min_samples:
-            self.normal_ear = float(median(self._samples))
-            self.threshold = float(np.clip(self.normal_ear * self.threshold_ratio,
-                                           self.threshold_min, self.threshold_max))
-            self.monitoring_start_ms = timestamp_ms
+            self._set_normal_ear(float(median(self._samples)), timestamp_ms)
+
+    def _set_normal_ear(self, normal_ear, timestamp_ms):
+        self.normal_ear = normal_ear
+        self.threshold = float(np.clip(normal_ear * self.threshold_ratio, self.threshold_min, self.threshold_max))
+        self.remaining_s = 0.0
+        self.monitoring_start_ms = timestamp_ms

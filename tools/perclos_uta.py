@@ -116,8 +116,8 @@ def perclos_values(series, threshold):
     return np.array(values)
 
 
-def own_threshold(series, calibration_s=3.0, ratio=0.72):
-    """The application's calibration: median EAR of the first calibration_s seconds with a face, x ratio (limits as in the app)."""
+def own_normal_ear(series, calibration_s=3.0):
+    """Normal EAR as the application calibrates it: median EAR of the first calibration_s seconds with a face."""
     ears, t0 = [], None
     for t, ear in zip(series["t_ms"], series["ear"]):
         if np.isnan(ear):
@@ -126,7 +126,12 @@ def own_threshold(series, calibration_s=3.0, ratio=0.72):
         ears.append(ear)
         if (t - t0) / 1000.0 >= calibration_s and len(ears) >= 10:
             break
-    return float(np.clip(np.median(ears) * ratio, 0.10, 0.28))
+    return float(np.median(ears))
+
+
+def own_threshold(series, calibration_s=3.0, ratio=0.72):
+    """The application's calibration: normal EAR x ratio (limits as in the app)."""
+    return float(np.clip(own_normal_ear(series, calibration_s) * ratio, 0.10, 0.28))
 
 
 def system_run(series):

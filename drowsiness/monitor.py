@@ -6,12 +6,17 @@ EAR, MAR and head pitch, which is what the cached evaluations use).
 """
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from .decision import FATIGUED, NORMAL, DecisionEngine
 from .eye import EyeTracker, mean_ear
 from .head import HeadTracker, head_pose
 from .landmarks import to_pixels
 from .mouth import YawnTracker, mouth_mar
 from .perclos import PerclosTracker
+
+
+PERCLOS_RATIO = 0.72      # eyes count as closed for PERCLOS below this fraction of the normal EAR (see README)
 
 
 @dataclass
@@ -41,8 +46,9 @@ class DrowsinessMonitor:
     alarm: an Alarm object (started while the state is FATIGUED) or None. log: a SessionLog or None."""
 
     def __init__(self, sunglasses=False, alarm=None, log=None, eyes=None, yawns=None, head=None, perclos=None,
-                 engine=None):
+                 engine=None, perclos_ratio=PERCLOS_RATIO):
         self.sunglasses = sunglasses
+        self.perclos_ratio = perclos_ratio
         self.alarm = alarm
         self.log = log
         self.eyes = eyes or EyeTracker()
@@ -76,6 +82,11 @@ class DrowsinessMonitor:
             self.eyes.reset_calibration()
             self.perclos.reset()
 
+    def perclos_threshold(self):
+        """EAR below which the eyes count as closed for PERCLOS (stricter than the blink threshold when perclos_ratio is
+        smaller than the blink ratio; same limits as the blink threshold)."""
+        return float(np.clip(self.eyes.normal_ear * self.perclos_ratio, self.eyes.threshold_min, self.eyes.threshold_max))
+
     @property
     def calibrating(self):
         eyes_ready = self.sunglasses or self.eyes.is_calibrated
@@ -101,7 +112,7 @@ class DrowsinessMonitor:
                 new.append(MonitorEvent(timestamp_ms / 1000.0, e.kind, f"{e.duration_ms / 1000:.2f} s"))
             closed = None
             if ear is not None and self.eyes.is_calibrated:
-                closed = ear < self.eyes.threshold
+                closed = ear < self.perclos_threshold()
             self.perclos.update(timestamp_ms, closed)
         for e in self.yawns.update(timestamp_ms, mar):
             new.append(MonitorEvent(timestamp_ms / 1000.0, "yawn", f"open since {e.start_ms / 1000:.2f} s"))
