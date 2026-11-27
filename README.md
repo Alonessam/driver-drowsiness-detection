@@ -252,9 +252,23 @@ ratio, with a relative rule or with the `eyeBlinkLeft/Right` blendshape scores o
 gain either: the blendshape variant worked only in a narrow band (ratio 0.70: 0 false alarms; 0.68 loses recall, 0.74 adds
 false alarms) and the scores of those two blinks (0.40, 0.42) were not above the video's normal noise.
 
-14 labeled blinks are still missed, 9 of them in two videos of men with glasses (6 and 3 missed blinks) where the EAR at the
-labeled time barely changes (about 14-19 % below the open-eye level): very shallow or partial blinks, or blinks that the
-landmarks do not follow behind glasses.
+14 labeled blinks are still missed, 9 of them in two videos of men with glasses (6 and 3 missed blinks). Looking at enlarged
+eye crops of these videos (both have image sharing permission "yes"; the crops are not part of the repository) shows two
+different causes, both related to the glasses and the low resolution (the eye is only about 34 pixels wide and 11 pixels
+high when open, in every YawDD video):
+
+- `19-MaleGlassesmoustache-Normal` (6 of 8 missed): a bright reflection on the lens covers the eye completely. No eyelid is visible
+  in the image and the EAR stays at 0.34-0.37 through the labeled blinks, so no method can find these blinks from the EAR.
+- `30-MaleGlasses-Normal` (3 of 4 missed): the eye is visible but small and dim behind the lens, and the blink is real (the eye
+  closes between 8.54 s and 8.64 s), yet the EAR only falls from 0.34 to 0.25 and stays below the threshold (0.257) for a single
+  frame, which is not counted as a blink (at least 2 closed frames).
+
+Simple image quality measures do not show this: the eye region of the glasses videos is not less sharp, less contrasted or darker
+than that of the videos without glasses (the per-video recall has no relation to sharpness, contrast, brightness or eye size,
+rank correlation 0.15 or less in absolute value), and the glare measure that counts saturated pixels is 0 % because the
+reflection is bright grey, not saturated. The EAR of the glasses videos is noisier (median change between frames 0.0031
+against 0.0022 without glasses; 0.0060 in video 19). The YawDD recordings (640 x 480, no infrared light) are the limit;
+a camera with a higher resolution or infrared illumination, as used in cars, would help glasses wearers most.
 
 **Fixed versus personal threshold.** On the same 15 videos a fixed EAR threshold of 0.21 (the example value in the project plan) gives
 81.7 % recall and 81.7 % precision (F1 81.7 %), the best fixed value 0.18 gives F1 82.4 %, 0.23 gives 80.6 % and 0.27
