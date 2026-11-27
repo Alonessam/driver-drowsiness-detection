@@ -288,24 +288,54 @@ def main():
         ax.tick_params(axis="x", labelsize=7)
         md += [f"![Alarms per minute]({save(fig, 'alarms_per_minute.png')})", ""]
 
-    # ---- controlled tests
+    # ---- controlled tests (by participant)
     cr = read_csv(ROOT / "controlled_test_results.csv")
     hr = read_csv(ROOT / "head_test_results.csv")
     if cr or hr:
-        md += ["## Controlled tests (one person, live camera, no images stored)", ""]
-        if cr:
-            last = [r for r in cr if r["date"] == cr[-1]["date"]]
-            caught = sum(r["caught"] == "yes" for r in last)
-            md.append(f"- Long eye closure (planned closures of 3.5 s): {caught} of {len(last)} caught ({100 * caught / len(last):.0f} %).")
-        if hr:
-            last = [r for r in hr if r["date"] == hr[-1]["date"]]
-            caught = sum(r["caught"] == "yes" for r in last)
-            md.append(f"- Head drop over 20 degrees: {caught} of {len(last)} caught ({100 * caught / len(last):.0f} %).")
-            if caught / len(last) < 0.9:
-                md.append("  This was the first live test: during a real forward nod the face detector lost the face, so the angle "
-                          "rule alone saw nothing. The rule for a face that disappears right after a forward movement was added "
-                          "afterwards; replaying the recorded numbers of that test with it catches 10 of 10, but that is not an "
-                          "independent test. The live test has to be repeated.")
+        md += ["## Controlled tests (live camera, no images stored)", "",
+               "For every participant the latest run of each test is counted; earlier runs of the same participant are mentioned.", "",
+               "| Test | Participant | Runs | Latest run: caught / trials | Rate |", "|---|---|---|---|---|"]
+        totals_by_test = {}
+        for title, rows in (("Long eye closure (3.5 s commands)", cr), ("Head drop over 20 degrees (3.5 s commands)", hr)):
+            by_person = {}
+            for r in rows:
+                by_person.setdefault(r.get("participant") or "developer", {}).setdefault(r["date"], []).append(r)
+            caught_all = trials_all = 0
+            for person, runs in sorted(by_person.items()):
+                latest = runs[max(runs)]
+                caught = sum(x["caught"] == "yes" for x in latest)
+                caught_all += caught
+                trials_all += len(latest)
+                md.append(f"| {title} | {person} | {len(runs)} | {caught} / {len(latest)} | {100 * caught / len(latest):.0f} % |")
+            if trials_all:
+                totals_by_test[title] = (caught_all, trials_all, len(by_person))
+        md.append("")
+        for title, (caught, trials, people) in totals_by_test.items():
+            md.append(f"- {title}: {caught} of {trials} trials caught ({100 * caught / trials:.0f} %) over {people} participant(s).")
+        if any(len(set(r.get("participant") or "developer" for r in rows)) < 2 for rows in (cr, hr) if rows):
+            md.append("- Only one participant so far for at least one of the tests; results of other people can be added with the "
+                      "`--participant` option (see README).")
+        first_head = [r for r in hr if r["date"] == min(x["date"] for x in hr)] if hr else []
+        if first_head and sum(r["caught"] == "yes" for r in first_head) / len(first_head) < 0.9 and len({r["date"] for r in hr}) > 1:
+            md.append(f"- The first head drop run caught {sum(r['caught'] == 'yes' for r in first_head)} of {len(first_head)}: during a real forward nod the face "
+                      "detector lost the face, so the angle rule alone saw nothing. The rule for a face that disappears right after a forward "
+                      "movement was added and the test repeated.")
+        md.append("")
+
+    # ---- head angle check against a phone inclinometer
+    ha = read_csv(ROOT / "head_angle_check.csv")
+    if ha:
+        md += ["## Head angle against a phone inclinometer", ""]
+        for person in sorted({r["participant"] for r in ha}):
+            rows = [r for r in ha if r["participant"] == person]
+            latest = [r for r in rows if r["date"] == max(x["date"] for x in rows)]
+            pts = [r for r in latest if abs(float(r["true_deg"])) > 1e-9]
+            if len(pts) >= 3:
+                t = np.array([float(r["true_deg"]) for r in pts])
+                ours_a = float(np.sum(t * np.array([float(r["ours_deg"]) for r in pts])) / np.sum(t * t))
+                mp_a = float(np.sum(t * np.array([float(r["mediapipe_deg"]) for r in pts])) / np.sum(t * t))
+                md.append(f"- {person}: {len(pts)} points up to {t.max():.0f} degrees: our angle = {ours_a:.2f} x the true angle, "
+                          f"MediaPipe's = {mp_a:.2f} x.")
         md.append("")
 
     # ---- PERCLOS on UTA-RLDD

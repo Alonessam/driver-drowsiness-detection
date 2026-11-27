@@ -140,6 +140,7 @@ Head drop, PERCLOS, decision and the evaluation of WP4 and WP5 (menu: `system_te
 .\.venv\Scripts\python.exe tools\perclos_uta.py              # PERCLOS of alert / low vigilant / drowsy UTA-RLDD videos
 .\.venv\Scripts\python.exe tools\tune_perclos.py             # PERCLOS thresholds against false alarms and UTA-RLDD
 .\.venv\Scripts\python.exe tools\validate_head_pose.py       # head pitch against MediaPipe's own pose estimate
+.\.venv\Scripts\python.exe tools\head_angle_check.py         # head angle against the angle read from a phone's inclinometer
 .\.venv\Scripts\python.exe tools\performance_report.py       # tables and charts in docs\performance_report.md
 ```
 
@@ -208,6 +209,10 @@ the constant offset. The scales differ, though: our pitch changes only about 0.6
 0.62). That fits the live head test, where the tracked angle reached only 11-22 degrees during a full nod, and it means the
 20 degree threshold of our angle corresponds to roughly 30 degrees of the MediaPipe pose. Neither estimate is an absolute
 measurement; the generic 3D face model and the focal length equal to the image width are approximations.
+`tools/head_angle_check.py` (option A of `system_tests.bat`) gives a real reference: with the angle read from a phone's
+inclinometer held against the head it fits our angle and MediaPipe's against the true angle at 4 or more poses and prints the
+factor that would make our angle correct. The result of this measurement decides whether our angle needs a scale correction;
+until it has been done the 20 degree threshold refers to our own angle.
 
 **Calibration that follows the open-eye level.** The first 3 s are not always representative of a driver (one normal video
 has an EAR of 0.44 at the start and 0.27 afterwards). A baseline that follows the median of the open-eye frames of the last
@@ -251,6 +256,9 @@ video of the same participant, as a profile would give it, it is 14.1 % (low vig
 alert videos (the YawDD videos have no second, rested recording of the same driver, so the effect of a profile on their false
 alarms could not be measured). The profile was adopted. It only helps when the profile was made
 while the driver was rested; the r key discards it for the current drive, the p key saves the current calibration as the profile.
+During the first 3 s of a drive with a saved profile the open-eye EAR of that day is measured too: if it is more than 20 % below the
+profile the screen shows a warning (tired eyes, or a profile that was made when the driver was already tired), and a profile
+older than 30 days is reported.
 
 ### Blink parameters and the personal EAR threshold (WP2, re-examined with 15 videos in WP5)
 
@@ -301,6 +309,21 @@ Run the unit tests with:
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
+### Tests with other people
+
+The controlled tests so far were done by one person. Other people can take the same tests; the results of all participants go to the same
+files (`controlled_test_results.csv`, `head_test_results.csv`) with a participant column, and `tools/performance_report.py` shows one row
+per participant. Ask for the person's permission first; only numbers are stored (no image), and a code such as `P2` is better than
+a real name when the tool asks for the participant.
+
+1. Eye closure: `eye_tests.bat` option 4. Sit about 50-60 cm from the camera in good light, look at the camera for the 3 s calibration, close
+   your eyes at the high beep and keep them closed until the low beep (10 trials, about 2 minutes).
+2. Head drop: `system_tests.bat` option 1. Sit upright for the calibration, nod forward (chin towards the chest) at the high beep and hold it
+   until the low beep, then sit up again (10 trials, about 2 minutes). The face is usually lost during the nod; that is expected.
+3. Optional: the head angle check (`system_tests.bat` option A) with a phone inclinometer, see above.
+
+People with glasses are the most valuable participants (the blink detector is weakest there).
+
 ## Project structure
 
 - `drowsiness/landmarks.py`: Face Landmarker wrapper (478 points), eye and mouth point indices
@@ -318,7 +341,7 @@ Run the unit tests with:
 - `drowsiness/dataset.py`, `drowsiness/metrics.py`, `drowsiness/evaluation.py`: YawDD file names and cache, precision /
   recall / F1 / confidence intervals, offline evaluation on the cached measurements
 - `app.py`: live window, `measure_detection.py`: batch measurement
-- `tools/`: labeling, label comparison, label/detection review, evaluation, controlled test, test video picker, results page, permission list builder
+- `tools/`: labeling, label comparison, label/detection review, evaluation, controlled tests, head angle check, test video picker, results page, permission list builder
 - `docs/performance_report.md`: generated tables and charts of the evaluation (WP5)
 - `tests/`: unit tests (synthetic EAR / MAR / head pose sequences, decision rules, metrics)
 

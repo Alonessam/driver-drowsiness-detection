@@ -15,6 +15,9 @@ Usage:
 
 It runs in privacy mode by default (your face is not shown on screen, only the face mesh).
 Keys: q or ESC = finish early
+
+Other people can take the test too (ask for their permission first; only numbers are stored, use a code such as P2 instead of a
+real name when asked for the participant). The results of all participants go to the same file.
 """
 import argparse
 import csv
@@ -32,6 +35,7 @@ from drowsiness.drawing import draw, draw_graph, fit_to_screen, put_info, put_wa
 from drowsiness.head import HEAD_DROP, HeadTracker, head_pose  # noqa: E402
 from drowsiness.landmarks import FaceLandmarkDetector, to_pixels  # noqa: E402
 from drowsiness.paths import ROOT  # noqa: E402
+from tools_common import append_results, ask, clean_participant  # noqa: E402
 from drowsiness.source import VideoSource  # noqa: E402
 
 WINDOW = "Controlled head drop test"
@@ -52,11 +56,14 @@ def main():
     ap.add_argument("--duration", type=float, default=3.5, help="length of the command, s (default 3.5)")
     ap.add_argument("--wait", type=float, nargs=2, default=(4.0, 7.0), metavar=("MIN", "MAX"))
     ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--participant", default=None,
+                    help="name or code of the person (stored in the result file; use a code, e.g. P2, not a real name)")
     ap.add_argument("--show-video", action="store_true", help="show the real image instead of privacy mode")
     ap.add_argument("--output", type=Path, default=ROOT / "head_test_results.csv")
     ap.add_argument("--trace", type=Path, default=ROOT / "head_test_trace.csv",
                     help="numeric angle trace of the last run (no images)")
     args = ap.parse_args()
+    participant = clean_participant(args.participant or ask("Participant name or code (Enter = developer): ", "developer"))
 
     head = HeadTracker()
     flow = HeadTrials(args.trials, args.duration, tuple(args.wait), drop_deg=head.drop_deg, rnd=random.Random())
@@ -124,17 +131,13 @@ def main():
         valid = len(results) - too_small
         print(f"Caught among the valid trials: {caught}/{valid} = {100.0 * caught / valid:.0f}%" if valid else "")
     print(f"False head drop alarms outside commands: {flow.false_alarms}")
-    is_new = not args.output.exists()
-    with open(args.output, "a", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f)
-        if is_new:
-            w.writerow(["date", "trial", "command_duration_s", "caught", "peak_forward_deg", "baseline_deg",
-                        "frames_without_face", "longest_down_s"])
-        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        for r in results:
-            w.writerow([stamp, r.trial, args.duration, "yes" if r.caught else "no",
-                        "" if r.peak_deviation_deg is None else round(r.peak_deviation_deg, 1), round(r.baseline_deg, 1),
-                        r.frames_without_face, r.longest_down_s])
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    append_results(args.output,
+                   ["date", "trial", "command_duration_s", "caught", "peak_forward_deg", "baseline_deg", "frames_without_face",
+                    "longest_down_s", "participant"],
+                   [[stamp, r.trial, args.duration, "yes" if r.caught else "no",
+                     "" if r.peak_deviation_deg is None else round(r.peak_deviation_deg, 1), round(r.baseline_deg, 1),
+                     r.frames_without_face, r.longest_down_s, participant] for r in results])
     print(f"Results appended: {args.output}\nAngle trace (numbers only): {args.trace}\nNo image was saved.")
 
 

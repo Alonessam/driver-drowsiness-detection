@@ -66,10 +66,19 @@ Normal driving without sunglasses: 4 alarms in 32.2 min = **0.12 per minute** (t
 
 ![Alarms per minute](figures/alarms_per_minute.png)
 
-## Controlled tests (one person, live camera, no images stored)
+## Controlled tests (live camera, no images stored)
 
-- Long eye closure (planned closures of 3.5 s): 10 of 10 caught (100 %).
-- Head drop over 20 degrees: 10 of 10 caught (100 %).
+For every participant the latest run of each test is counted; earlier runs of the same participant are mentioned.
+
+| Test | Participant | Runs | Latest run: caught / trials | Rate |
+|---|---|---|---|---|
+| Long eye closure (3.5 s commands) | developer | 1 | 10 / 10 | 100 % |
+| Head drop over 20 degrees (3.5 s commands) | developer | 2 | 10 / 10 | 100 % |
+
+- Long eye closure (3.5 s commands): 10 of 10 trials caught (100 %) over 1 participant(s).
+- Head drop over 20 degrees (3.5 s commands): 10 of 10 trials caught (100 %) over 1 participant(s).
+- Only one participant so far for at least one of the tests; results of other people can be added with the `--participant` option (see README).
+- The first head drop run caught 0 of 10: during a real forward nod the face detector lost the face, so the angle rule alone saw nothing. The rule for a face that disappears right after a forward movement was added and the test repeated.
 
 ## PERCLOS on UTA-RLDD
 
@@ -147,8 +156,8 @@ A stricter closure level raises the ratio of drowsy to alert PERCLOS, but the fa
 
 | Pipeline | Frames per second |
 |---|---|
-| detection only | 66 |
-| complete monitor | 62 |
+| detection only | 89 |
+| complete monitor | 83 |
 
 Target: at least 15 frames per second. These numbers come from the first 400 frames of one video including the start-up of the model; `measure_detection.py` over all 349 YawDD videos gave about 84 frames per second for the detection alone.
 

@@ -41,53 +41,12 @@ from drowsiness.drawing import (draw, draw_ear_graph, draw_mar_graph, fit_to_scr
 from drowsiness.landmarks import FaceLandmarkDetector
 from drowsiness.monitor import DrowsinessMonitor
 from drowsiness.paths import YAWDD_DIR
-from drowsiness.profile import DriverProfile
+from drowsiness.profile import ProfileSession
 from drowsiness.session_log import SessionLog
 from drowsiness.source import VideoSource
 
 WINDOW = "Driver Drowsiness Detection"
 AMBER = (0, 150, 230)      # BGR
-
-
-class ProfileHandler:
-    """Loads, saves and describes the driver profile for the application (no profile without --profile NAME)."""
-
-    def __init__(self, name, monitor):
-        self.profile = DriverProfile(name) if name else None
-        self.pending_save = False
-        self.status = ""
-        if self.profile and not monitor.sunglasses:
-            value = self.profile.load()
-            if value is not None:
-                monitor.eyes.preset_normal_ear(value)
-                self.status = f"loaded, normal EAR {value:.2f}"
-            else:
-                self.pending_save = True
-                self.status = "new, saved after the calibration"
-
-    def update(self, monitor):
-        """Called every frame: saves a new profile as soon as its first calibration is finished."""
-        if self.pending_save and not monitor.sunglasses and monitor.eyes.is_calibrated:
-            self.save(monitor, "saved")
-
-    def save(self, monitor, word="saved"):
-        if not self.profile:
-            return
-        if monitor.sunglasses or not monitor.eyes.is_calibrated:
-            self.status = "not saved (calibrate first)"
-            return
-        self.profile.save(monitor.eyes.normal_ear)
-        self.pending_save = False
-        self.status = f"{word}, normal EAR {monitor.eyes.normal_ear:.2f}"
-
-    def reset(self):
-        """The r key: calibrates again and does not use the stored value for this drive."""
-        if self.profile:
-            self.pending_save = False
-            self.status = "recalibrated (p saves it)"
-
-    def line(self):
-        return f"Profile {self.profile.name}: {self.status}" if self.profile else None
 
 
 def parse_source(value):
@@ -114,7 +73,7 @@ def pick_video():
     return path or None
 
 
-def info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms, profile_line=None):
+def info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms, profile_lines=()):
     """The text lines shown in the top-left corner."""
     eyes, yawns, head = monitor.eyes, monitor.yawns, monitor.head
     lines = [f"Face: {'found' if landmarks is not None else 'NONE'} | privacy {'ON' if privacy else 'off'} (g) | {fps:.0f} fps"]
@@ -143,8 +102,7 @@ def info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_m
                                            else f"collecting ({monitor.perclos.observed_s:.0f}/{monitor.perclos.min_window_s:.0f} s)"))
     reasons = ", ".join(result.decision.reasons)
     lines.append(f"STATE: {result.state}" + (f" ({reasons})" if reasons else ""))
-    if profile_line:
-        lines.append(profile_line)
+    lines.extend(profile_lines)
     if permission is not None:
         lines.append(f"Image sharing permission: {permission}")
     lines.append("g: privacy | r: recalibrate | s: sunglasses | m: mute | p: save profile | q/ESC/X: quit")
@@ -176,7 +134,7 @@ def main():
     log = None if args.no_log else SessionLog()
     alarm = Alarm(sound=not args.no_sound)
     monitor = DrowsinessMonitor(sunglasses=sunglasses, alarm=alarm, log=log)
-    profile = ProfileHandler(args.profile, monitor)
+    profile = ProfileSession(args.profile, monitor)
     fps = 0.0
     first_frame = True
     ear_history = deque(maxlen=3000)  # (time_s, ear) pairs for the graph
@@ -188,13 +146,13 @@ def main():
                 landmarks = detector.detect(frame, timestamp_ms)
                 height, width = frame.shape[:2]
                 result = monitor.process(timestamp_ms, landmarks, width, height)
-                profile.update(monitor)
+                profile.update(monitor, timestamp_ms, result.ear)
                 ear_history.append((timestamp_ms / 1000.0, None if monitor.sunglasses else result.ear))
                 mar_history.append((timestamp_ms / 1000.0, result.mar))
                 output = fit_to_screen(draw(frame, landmarks, privacy))
                 elapsed = time.perf_counter() - t0
                 fps = 0.9 * fps + 0.1 / elapsed if fps else 1.0 / elapsed
-                put_info(output, info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms, profile.line()))
+                put_info(output, info_lines(monitor, result, landmarks, privacy, fps, permission, timestamp_ms, profile.lines()))
                 if not monitor.sunglasses:
                     draw_ear_graph(output, ear_history, monitor.eyes.threshold)
                 draw_mar_graph(output, mar_history, monitor.yawns.mar_threshold)
@@ -226,7 +184,7 @@ def main():
                     monitor.set_sunglasses(not monitor.sunglasses)
                     ear_history.clear()
                 if key == ord("p"):
-                    profile.save(monitor, "saved")
+                    profile.save(monitor)
                 if key == ord("r"):
                     monitor.reset()
                     profile.reset()

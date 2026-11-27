@@ -64,6 +64,17 @@ def head_pose(points_px, width, height):
     return rotation_to_angles(rotation)
 
 
+def matrix_pitch(matrix):
+    """Pitch (degrees) of the rotation part of MediaPipe's 4x4 facial transformation matrix (rotation about the x axis).
+
+    MediaPipe estimates the head pose itself (the pose of its canonical face model); it is a second, independent estimate next
+    to the solvePnP angle above (tools/validate_head_pose.py, tools/head_angle_check.py).
+    """
+    r = np.asarray(matrix, dtype=np.float64)[:3, :3]
+    r = r / np.linalg.norm(r[:, 0])           # the matrix contains a uniform scale
+    return float(np.degrees(np.arctan2(r[2, 1], r[2, 2])))
+
+
 @dataclass
 class HeadEvent:
     kind: str

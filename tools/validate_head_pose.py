@@ -22,17 +22,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from drowsiness.dataset import list_videos  # noqa: E402
-from drowsiness.head import head_pose  # noqa: E402
+from drowsiness.head import head_pose, matrix_pitch  # noqa: E402
 from drowsiness.landmarks import to_pixels  # noqa: E402
 from drowsiness.paths import MODEL_PATH, ROOT  # noqa: E402
 from drowsiness.source import VideoSource  # noqa: E402
-
-
-def matrix_pitch(matrix):
-    """Pitch (degrees) of the rotation part of MediaPipe's 4x4 pose matrix (rotation about the x axis)."""
-    r = np.asarray(matrix, dtype=np.float64)[:3, :3]
-    r = r / np.linalg.norm(r[:, 0])           # the matrix contains a uniform scale
-    return float(np.degrees(np.arctan2(r[2, 1], r[2, 2])))
 
 
 def analyze(video, max_frames=900):

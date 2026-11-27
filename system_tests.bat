@@ -32,13 +32,14 @@ echo   6  Search the yawn thresholds with cross-validation
 echo   7  False alarm rate of the complete system (normal driving videos)
 echo   8  PERCLOS on UTA-RLDD (alert / drowsy videos)
 echo   9  Performance report (tables and charts in docs)
+echo   A  Head angle check against a phone inclinometer (about 5 minutes)
 echo   Q  Quit
 echo.
 echo   Head test: nod your head forward at the HIGH beep, hold it until the LOW beep. No image is saved.
 echo   Options 5-9 need option 2 (and 3 + 4 for options 5 and 6) to be done first.
 echo.
-choice /c 123456789Q /n /m "Choice: "
-if errorlevel 10 goto done
+choice /c 123456789AQ /n /m "Choice: "
+if errorlevel 11 goto done
 set "CHOICE_NO=%errorlevel%"
 
 :run
@@ -52,6 +53,7 @@ if "%CHOICE_NO%"=="6" set "COMMAND=tools\tune_yawn.py"
 if "%CHOICE_NO%"=="7" set "COMMAND=tools\evaluate_system.py"
 if "%CHOICE_NO%"=="8" set "COMMAND=tools\perclos_uta.py"
 if "%CHOICE_NO%"=="9" set "COMMAND=tools\performance_report.py"
+if "%CHOICE_NO%"=="10" set "COMMAND=tools\head_angle_check.py"
 
 if not defined COMMAND (
     echo Invalid choice: %CHOICE_NO%
