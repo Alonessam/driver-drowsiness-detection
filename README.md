@@ -161,7 +161,7 @@ total; label them with `eye_tests.bat` option 1 and evaluate with option 3.
 | Alarm delay after 1.5 s of closed eyes | at most 0.03 s (10 live camera trials); the alarm thread starts beeping within a few ms | WP4 target: at most 0.5 s; the delay is at most one frame |
 | False alarms, normal driving without sunglasses (92 YawDD videos, 32 min) | 0.12 per minute (4 alarms in 2 videos: 2 eyes closed, 2 head drop) | WP4 target: below 1 per minute; talking videos 0.68 per minute, see below |
 | PERCLOS on UTA-RLDD (6 participants, alert vs drowsy) | higher in the drowsy video for 5 of 6 participants (alert 1.3-4.5 %, drowsy 3.4-16.8 %) | person dependent, see below |
-| Controlled head drop test (nod forward over 20 degrees) | first live test 0 of 10 (the face is lost during a real nod); after the rule for a lost face the recorded numbers of that test give 10 of 10, but that is not an independent test | the live test must be repeated (`system_tests.bat` option 1); the angle estimation itself is checked with synthetic projections (error below 1 degree) |
+| Controlled head drop test (nod forward over 20 degrees) | **10 of 10 caught (100 %)** in the repeated live test; the first attempt, with the angle rule only, caught 0 of 10 | one person, one session; the face was lost for about 3.4 s in every trial and the tracked angle reached only 11-22 degrees, so the catches rely on the lost-face rule; no head drop outside the commands; the angle estimation itself is checked with synthetic projections (error below 1 degree) |
 
 6 of the 349 YawDD videos are below 90 % face found (84.1-89.9 %, all mirror camera; none is one of the 10 test
 videos, whose rates are 96.6-100 %).
