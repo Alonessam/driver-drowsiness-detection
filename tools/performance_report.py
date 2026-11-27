@@ -340,6 +340,18 @@ def main():
         axes[0].legend(fontsize=8)
         md += [f"![PERCLOS on UTA-RLDD]({save(fig, 'perclos_uta.png')})", ""]
 
+    # ---- head pose validation
+    hv = read_csv(ROOT / "head_pose_validation.csv")
+    if hv:
+        moving = [r for r in hv if float(r["pitch_range_deg"]) >= 8.0]
+        if moving:
+            md += ["## Head pose validation", "",
+                   f"solvePnP pitch against MediaPipe's own head pose on {len(hv)} videos (`tools/validate_head_pose.py`); in the "
+                   f"{len(moving)} videos with at least 8 degrees of head movement: median correlation "
+                   f"{float(np.median([float(r['correlation']) for r in moving])):.2f}, median slope "
+                   f"{float(np.median([abs(float(r['slope'])) for r in moving])):.2f} (our pitch changes about that fraction of MediaPipe's), "
+                   f"median RMS difference {float(np.median([float(r['rms_difference_deg']) for r in moving])):.1f} degrees.", ""]
+
     # ---- threshold searches
     yt = read_csv(ROOT / "yawn_tuning.csv")
     if yt:

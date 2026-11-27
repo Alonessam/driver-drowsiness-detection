@@ -98,6 +98,10 @@ Mean PERCLOS (60 s window) per video. A = calibrated on the first 3 s of the sam
 
 ![PERCLOS on UTA-RLDD](figures/perclos_uta.png)
 
+## Head pose validation
+
+solvePnP pitch against MediaPipe's own head pose on 16 videos (`tools/validate_head_pose.py`); in the 10 videos with at least 8 degrees of head movement: median correlation 0.87, median slope 0.62 (our pitch changes about that fraction of MediaPipe's), median RMS difference 2.1 degrees.
+
 ## Threshold search for the yawn rule
 
 420 rules scored by F1 against YawDD+ on the 320 mirror videos (`tools/tune_yawn.py`). The five best rules that allow at most 1 false yawn in every talking video (the last column is the most false yawns in one talking video for the rule):
@@ -135,8 +139,8 @@ The complete system replayed with other PERCLOS thresholds (`tools/tune_perclos.
 
 | Pipeline | Frames per second |
 |---|---|
-| detection only | 137 |
-| complete monitor | 132 |
+| detection only | 59 |
+| complete monitor | 52 |
 
 Target: at least 15 frames per second. These numbers come from the first 400 frames of one video including the start-up of the model; `measure_detection.py` over all 349 YawDD videos gave about 84 frames per second for the detection alone.
 

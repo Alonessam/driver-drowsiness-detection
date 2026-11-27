@@ -128,14 +128,15 @@ Head drop, PERCLOS, decision and the evaluation of WP4 and WP5 (menu: `system_te
 
 ```powershell
 .\.venv\Scripts\python.exe tools\head_test.py                # live test: nod forward at the high beep, hold until the low beep (privacy mode, no image saved)
-.\.venv\Scripts\python.exe toolsuild_series_cache.py       # EAR / MAR / head angles of all YawDD videos as numbers (once, about 20 min)
+.\.venv\Scripts\python.exe tools\build_series_cache.py       # EAR / MAR / head angles of all YawDD videos as numbers (once, about 20 min)
 .\.venv\Scripts\python.exe tools\yawddplus.py download       # public YawDD+ yawn labels (76 MB, non-commercial research use), then:
 .\.venv\Scripts\python.exe tools\yawddplus.py convert
 .\.venv\Scripts\python.exe tools\evaluate_yawns_plus.py      # precision / recall / F1 of the yawn detector on all YawDD videos
-.\.venv\Scripts\python.exe tools	une_yawn.py                # yawn rule search with participant-wise cross-validation
+.\.venv\Scripts\python.exe tools\tune_yawn.py                # yawn rule search with participant-wise cross-validation
 .\.venv\Scripts\python.exe tools\evaluate_system.py          # alarms per minute of the complete system on the driving videos
 .\.venv\Scripts\python.exe tools\perclos_uta.py              # PERCLOS of alert / low vigilant / drowsy UTA-RLDD videos
-.\.venv\Scripts\python.exe tools	une_perclos.py             # PERCLOS thresholds against false alarms and UTA-RLDD
+.\.venv\Scripts\python.exe tools\tune_perclos.py             # PERCLOS thresholds against false alarms and UTA-RLDD
+.\.venv\Scripts\python.exe tools\validate_head_pose.py       # head pitch against MediaPipe's own pose estimate
 .\.venv\Scripts\python.exe tools\performance_report.py       # tables and charts in docs\performance_report.md
 ```
 
@@ -193,6 +194,28 @@ not guaranteed for new drivers.
 selection procedure generalizes to other participants, not the exact final numbers), YawDD+ was made by other researchers
 and its quality was not checked here, and the dataset has 90 participants recorded in
 one car with two camera positions.
+
+### Head pose validation and ideas that were tested but not adopted
+
+**Head angle.** There is no ground truth for the head angle in YawDD, so `tools/validate_head_pose.py` compares our solvePnP
+pitch with the head pose that MediaPipe itself estimates (its facial transformation matrix) on 16 randomly chosen
+videos (fixed seed). In the 10 videos in which the head moves by at least 8 degrees the two agree well on the movement:
+median correlation 0.87 (0.98 in the video with the largest movement), median RMS difference 2.1 degrees after removing
+the constant offset. The scales differ, though: our pitch changes only about 0.6 times as much as MediaPipe's (median slope
+0.62). That fits the live head test, where the tracked angle reached only 11-22 degrees during a full nod, and it means the
+20 degree threshold of our angle corresponds to roughly 30 degrees of the MediaPipe pose. Neither estimate is an absolute
+measurement; the generic 3D face model and the focal length equal to the image width are approximations.
+
+**Calibration that follows the open-eye level.** The first 3 s are not always representative of a driver (one normal video
+has an EAR of 0.44 at the start and 0.27 afterwards). A baseline that follows the median of the open-eye frames of the last
+15-60 s was tested on the complete system: blink F1 87.3 % instead of 86.1 %, talking videos 0.50 instead of 0.68 alarms per
+minute, normal driving unchanged (0.12), but the alarm time of the PERCLOS rule in the drowsy UTA-RLDD videos fell from 9.1 %
+to 4.0 % because a slowly closing eye is accepted as the new normal. The drowsiness indicator matters more than the false alarms
+of talking drivers, so it was not adopted.
+
+**Ignoring eye closures while the mouth is open.** In the talking videos 8 of the 16 eye-closure alarms happen with a mostly
+open mouth (laughing, speaking), but the same rule would also silence all 23 such alarms in the yawning videos and 1 of the 9
+eye-closure alarms in the drowsy UTA-RLDD videos (people who fall asleep often open the mouth), so it was not adopted.
 
 ### PERCLOS and the decision thresholds (WP4, improved in WP5)
 
