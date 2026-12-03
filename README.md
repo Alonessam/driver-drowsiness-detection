@@ -168,8 +168,11 @@ total; label them with `eye_tests.bat` option 1 and evaluate with option 3.
 | PERCLOS on UTA-RLDD (6 participants, alert vs drowsy) | higher in the drowsy video for 5 of 6 participants (alert 1.3-4.5 %, drowsy 3.4-16.8 %) | person dependent, see below |
 | Controlled head drop test (nod forward over 20 degrees) | **10 of 10 caught (100 %)** in the repeated live test; the first attempt, with the angle rule only, caught 0 of 10 | one person, one session; the face was lost for about 3.4 s in every trial and the tracked angle reached only 11-22 degrees, so the catches rely on the lost-face rule; no head drop outside the commands; the angle estimation itself is checked with synthetic projections (error below 1 degree) |
 
-6 of the 349 YawDD videos are below 90 % face found (84.1-89.9 %, all mirror camera; none is one of the 10 test
-videos, whose rates are 96.6-100 %).
+6 of the 349 YawDD videos are below 90 % face found (84.1-89.9 %, all mirror camera; none of them is a test video).
+There are two causes. In 3 normal driving videos the driver turns the head further to the side: the camera under the
+mirror already sees the face at a yaw of -30 to -50 degrees, and 12-23 degrees more turn the face into a profile that the
+detector loses for up to 2 s. In 3 yawning videos the face mesh is lost for moments when the mouth is opened extremely
+wide (MAR 0.85-1.73); most of these losses are shorter than 0.5 s and are bridged by the face-loss tolerance of the trackers.
 
 ### How the yawn rule was chosen (WP3, improved in WP5)
 
