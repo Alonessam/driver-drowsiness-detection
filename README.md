@@ -36,8 +36,13 @@ py -3.12 -m venv .venv
 Download the model (about 3.7 MB, the official Google MediaPipe model) to `models\face_landmarker.task`:
 
 ```powershell
-curl -L -o models\face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+New-Item -ItemType Directory -Force models
+curl.exe -L -o models\face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
+
+Check the installation with the unit tests (`.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`, then
+`.\.venv\Scripts\python.exe -m pytest tests`) and start the application with `start.bat` or `.\.venv\Scripts\python.exe gui.py`.
+The YawDD videos are only needed for the evaluations and the demo videos (see "Data and privacy").
 
 Install `opencv-contrib-python` only (do not also install `opencv-python`; the two conflict).
 
@@ -360,6 +365,16 @@ Run the unit tests with:
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
+### Integration test and bug list (WP7)
+
+`tools/integration_test.py` (`system_tests.bat` option B, or C with 30 s of camera at the end) runs the complete application
+on 14 videos that cover the driver groups: female and male drivers, no glasses, glasses, sunglasses, a moustache, normal
+driving, talking, yawning, the mirror and the dashboard camera, odd file names (`x.avi.avi`, `x .avi`) and two UTA-RLDD
+phone videos without sharing permission. It tests two levels: the drive session with the real detector while all options
+are switched during the drive (privacy, CLAHE, sunglasses on and off, recalibration, saving a profile), and the desktop
+application itself, started once per video. The results are in `docs/integration_test.md`; every bug found during the
+project and its fix is listed in `docs/bug_list.md`.
+
 ### Tests with other people
 
 The controlled tests so far were done by one person. Other people can take the same tests; the results of all participants go to the same
@@ -394,8 +409,10 @@ People with glasses are the most valuable participants (the blink detector is we
 - `drowsiness/session.py`: one drive of the desktop application (enhancement, detection, monitor, profile, picture,
   summary), independent of the window; `drowsiness/enhance.py`: CLAHE low light enhancement
 - `gui.py` / `start.bat`: desktop application (Tkinter); `app.py`: OpenCV live window; `measure_detection.py`: batch measurement
-- `tools/`: labeling, label comparison, label/detection review, evaluation, controlled tests, head angle check, test video picker, results page, permission list builder
-- `docs/performance_report.md`: generated tables and charts of the evaluation (WP5)
+- `tools/`: labeling, label comparison, label/detection review, evaluation, controlled tests, head angle check, low light test,
+  integration test, test video picker, results page, permission list builder
+- `docs/performance_report.md`: generated tables and charts of the evaluation (WP5); `docs/integration_test.md` and
+  `docs/bug_list.md`: integration test results and bug list (WP7)
 - `tests/`: unit tests (synthetic EAR / MAR / head pose sequences, decision rules, metrics)
 
 ## Data and privacy

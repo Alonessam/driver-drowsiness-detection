@@ -43,14 +43,15 @@ echo   5  YawDD yawning video - sunglasses
 echo   6  UTA-RLDD drowsy video (privacy mode on)
 echo   7  Open measurement results page (349 videos, in the browser)
 echo   8  PICK ANOTHER VIDEO (opens a file dialog)
+echo   9  DESKTOP APPLICATION (window with options, graphs and drive summary)
 echo   Q  Quit
 echo.
 echo   In the window:  g = toggle privacy mode    q = close
 echo   Tip: you can drag a video file onto this file (demo.bat).
 echo   Videos without sharing permission automatically open in privacy mode.
 echo.
-choice /c 12345678Q /n /m "Choice: "
-if errorlevel 9 goto done
+choice /c 123456789Q /n /m "Choice: "
+if errorlevel 10 goto done
 set "CHOICE_NO=%errorlevel%"
 
 :run
@@ -66,6 +67,7 @@ if "%CHOICE_NO%"=="6" set "VIDEO=%UTA_DIR%\01\10.MOV"
 if "%CHOICE_NO%"=="6" set "EXTRA=--privacy"
 if "%CHOICE_NO%"=="7" goto results
 if "%CHOICE_NO%"=="8" goto pick
+if "%CHOICE_NO%"=="9" goto gui
 if not defined VIDEO (
     echo Invalid choice: %CHOICE_NO%
     pause
@@ -93,6 +95,16 @@ if defined DEMO_DRY_RUN (
 )
 echo Opening file dialog...
 "%PY%" app.py --pick 2>>"%LOG%"
+
+goto check
+
+:gui
+if defined DEMO_DRY_RUN (
+    echo [DRY RUN] gui.py
+    goto back
+)
+echo Opening the desktop application... (close its window to come back here)
+"%PY%" gui.py 2>>"%LOG%"
 
 :check
 if errorlevel 1 (

@@ -1,6 +1,7 @@
 """Session log: every detected event with its time is written to a CSV file (numbers and text only, no images)."""
 import csv
 from datetime import datetime
+from pathlib import Path
 
 from .paths import ROOT
 
@@ -15,7 +16,7 @@ class SessionLog:
     HEADER = ["time_s", "event", "detail", "state"]
 
     def __init__(self, path=None):
-        self.path = path or default_log_path()
+        self.path = Path(path) if path else default_log_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._file = open(self.path, "w", newline="", encoding="utf-8-sig")
         self._writer = csv.writer(self._file)

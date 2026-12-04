@@ -179,7 +179,7 @@ def main():
                 if key == ord("g"):
                     privacy = not privacy
                 if key == ord("m"):
-                    alarm.sound = not alarm.sound
+                    alarm.set_sound(not alarm.sound)
                 if key == ord("s"):
                     monitor.set_sunglasses(not monitor.sunglasses)
                     ear_history.clear()

@@ -27,15 +27,28 @@ class Alarm:
         self.active = True
         self.activations += 1
         self.started_at = time.monotonic()
-        if self.sound:
-            self._thread = threading.Thread(target=self._loop, daemon=True)
-            self._thread.start()
+        self._start_sound()
 
     def stop(self):
         self.active = False
 
+    def set_sound(self, value):
+        """Mutes or unmutes; takes effect at once, also while the alarm is active."""
+        self.sound = bool(value)
+        if self.sound and self.active:
+            self._start_sound()
+
+    @property
+    def beeping(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def _start_sound(self):
+        if self.sound and not self.beeping:
+            self._thread = threading.Thread(target=self._loop, daemon=True)
+            self._thread.start()
+
     def _loop(self):
-        while self.active:
+        while self.active and self.sound:       # muting stops the beeping at once, not only at the next alarm
             self._beep()
             time.sleep(self.pause_s)
 

@@ -14,6 +14,7 @@ Options (also while driving): privacy mode (g), sunglasses mode (s), low light e
 (m); r = recalibrate, p = save the calibration as the driver profile, Esc = stop.
 """
 import argparse
+import json
 import os
 import queue
 import threading
@@ -59,8 +60,9 @@ class Worker(threading.Thread):
     The latest picture and Snapshot go to `frames` (only the newest is kept); option changes come in through
     `commands` and are applied between two frames; the end of the drive (or an error) goes to `events`."""
 
-    def __init__(self, source, session):
+    def __init__(self, source, session, pace=True):
         super().__init__(daemon=True)
+        self.pace = pace
         self.source = source
         self.session = session
         self.frames = queue.Queue(maxsize=1)
@@ -106,10 +108,12 @@ class Worker(threading.Thread):
                     elapsed = time.perf_counter() - t0
                     self.fps = 0.9 * self.fps + 0.1 / elapsed if self.fps else 1.0 / max(elapsed, 1e-6)
                     self._publish((encode_ppm(fit(picture, VIDEO_W, VIDEO_H)), snapshot, self.fps))
-                    if not source.is_camera:      # play video files at their real speed
+                    if self.pace and not source.is_camera:      # play video files at their real speed
                         rest = frame_time - (time.perf_counter() - t0)
                         if rest > 0:
                             self.stop_event.wait(rest)
+                if source.is_camera and not self.stop_event.is_set():
+                    error = "The camera stopped sending frames (disconnected or used by another program)."
         except Exception as exc:  # shown to the user; the drive is still closed properly below
             error = f"{type(exc).__name__}: {exc}"
         finally:
@@ -118,10 +122,13 @@ class Worker(threading.Thread):
 
 
 class App:
-    def __init__(self, root, source=None, profile=""):
+    def __init__(self, root, source=None, profile="", test_options=None):
         self.root = root
         self.worker = None
         self.photo = None
+        # options of the automatic integration test (tools/integration_test.py): no_pacing, log_dir, result_file
+        self.test = test_options or {}
+        self.shown_frames = 0
         root.title(TITLE)
         root.minsize(1150, 700)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -292,12 +299,16 @@ class App:
             if "sunglasses" in Path(source).name.lower():
                 self.sunglasses.set(True)
         try:
+            log_path = None
+            if self.test.get("log_dir"):
+                log_path = Path(self.test["log_dir"]) / f"session_{time.strftime('%Y%m%d_%H%M%S')}_{Path(str(source)).stem}.csv"
             session = DriveSession(sunglasses=self.sunglasses.get(), privacy=self.privacy.get(), clahe=self.clahe.get(),
-                                   sound=self.sound.get(), profile_name=self.profile_name.get().strip() or None)
+                                   sound=self.sound.get(), profile_name=self.profile_name.get().strip() or None,
+                                   log_path=log_path)
         except OSError as exc:
             messagebox.showerror(TITLE, f"Could not start: {exc}")
             return
-        self.worker = Worker(source, session)
+        self.worker = Worker(source, session, pace=not self.test.get("no_pacing"))
         self.worker.start()
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
@@ -326,6 +337,7 @@ class App:
             else:
                 if data:
                     self.photo = tk.PhotoImage(data=data, format="PPM")
+                    self.shown_frames += 1
                     self.video.configure(image=self.photo, text="")
                 self._show(snapshot, fps)
             try:
@@ -338,6 +350,12 @@ class App:
 
     def _finished(self, summary, error):
         self.worker = None
+        if self.test.get("result_file"):          # automatic test: write the result and close the window
+            result = dict(vars(summary), error=error, shown_frames=self.shown_frames,
+                          privacy=self.privacy.get(), sunglasses=self.sunglasses.get())
+            Path(self.test["result_file"]).write_text(json.dumps(result, indent=1), encoding="utf-8")
+            self.root.destroy()
+            return
         self.start_button.configure(state="normal")
         self.stop_button.configure(state="disabled")
         if error:
@@ -428,13 +446,31 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--source", help="video file to open (default: camera)")
     ap.add_argument("--profile", default="", help="driver profile name")
+    ap.add_argument("--camera", type=int, help="camera number to select (default 0)")
     ap.add_argument("--start", action="store_true", help="start at once")
+    # used by tools/integration_test.py
+    ap.add_argument("--no-pacing", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--log-dir", help=argparse.SUPPRESS)
+    ap.add_argument("--result-file", help=argparse.SUPPRESS)
+    ap.add_argument("--options", default="", help=argparse.SUPPRESS)   # e.g. "privacy,clahe,mute"
+    ap.add_argument("--stop-after", type=float, help=argparse.SUPPRESS)  # seconds after the start
     args = ap.parse_args()
 
     root = tk.Tk()
-    app = App(root, source=args.source, profile=args.profile)
+    test = {"no_pacing": args.no_pacing, "log_dir": args.log_dir, "result_file": args.result_file}
+    app = App(root, source=args.source, profile=args.profile, test_options=test)
+    if args.camera is not None:
+        app.camera_index.set(str(args.camera))
+        app.source_kind.set("camera")
+    options = {o.strip() for o in args.options.split(",") if o.strip()}
+    app.privacy.set("privacy" in options)
+    app.sunglasses.set("sunglasses" in options)
+    app.clahe.set("clahe" in options)
+    app.sound.set("mute" not in options)
     if args.start:
         root.after(200, app.start)
+        if args.stop_after:
+            root.after(200 + int(args.stop_after * 1000), app.stop)
     root.mainloop()
 
 

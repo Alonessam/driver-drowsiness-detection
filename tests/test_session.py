@@ -131,6 +131,14 @@ def test_sunglasses_mode_turns_the_eye_measures_off():
     assert all(value is None for _, value in snap.ear_history)
 
 
+def test_folders_given_as_text_work(tmp_path):
+    """Bug found by the integration test (WP7): a profile folder or log path given as a str crashed the session."""
+    session = DriveSession(sound=False, log_path=str(tmp_path / "log.csv"), profile_name="p", profile_folder=str(tmp_path))
+    frames(session, FakeDetector(), 0.5)
+    summary = session.finish()
+    assert (tmp_path / "log.csv").exists() and summary.log_path == str(tmp_path / "log.csv")
+
+
 def test_summary_lines_format():
     summary = Summary(duration_s=125.4, frames=3762, face_rate=0.987, blinks=40, slow_blinks=3, long_closures=1,
                       yawns=2, head_drops=0, alarms=1, attention_episodes=2, max_perclos=0.123, log_path="logs/x.csv")

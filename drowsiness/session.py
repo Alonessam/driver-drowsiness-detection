@@ -22,6 +22,11 @@ from .session_log import SessionLog
 STATE_COLORS_BGR = {NORMAL: (80, 170, 60), ATTENTION: (0, 150, 230), FATIGUED: (40, 40, 220)}
 
 
+def border_width(width):
+    """Width of the coloured state frame drawn around the picture (pixels)."""
+    return max(4, width // 80)
+
+
 @dataclass
 class Snapshot:
     """Everything the interface shows for one frame."""
@@ -108,6 +113,7 @@ class DriveSession:
         self._mar_history = deque()
         self.frames = 0
         self.face_frames = 0
+        self.event_count = 0          # all events of the drive (the monitor's own list restarts at a recalibration)
         self.max_perclos = None
         self.first_ms = None
         self.last_ms = None
@@ -121,7 +127,7 @@ class DriveSession:
         self.clahe = bool(value)
 
     def set_sound(self, value):
-        self.alarm.sound = bool(value)
+        self.alarm.set_sound(value)
 
     def set_sunglasses(self, value):
         self.monitor.set_sunglasses(bool(value))
@@ -151,6 +157,7 @@ class DriveSession:
         self.profile.update(self.monitor, timestamp_ms, result.ear)
         self.frames += 1
         self.face_frames += landmarks is not None
+        self.event_count += len(result.events)
         self.first_ms = timestamp_ms if self.first_ms is None else self.first_ms
         self.last_ms = timestamp_ms
         perclos = None if self.monitor.sunglasses else self.monitor.perclos.perclos
@@ -161,9 +168,8 @@ class DriveSession:
         self._add(self._ear_history, t, None if self.monitor.sunglasses else result.ear)
         self._add(self._mar_history, t, result.mar)
         picture = draw(frame, landmarks, self.privacy)
-        color = STATE_COLORS_BGR[result.state]
-        if result.state != NORMAL:
-            cv2.rectangle(picture, (0, 0), (width - 1, height - 1), color, max(4, width // 80))
+        if result.state != NORMAL:      # coloured frame around the picture while the driver needs attention
+            cv2.rectangle(picture, (0, 0), (width - 1, height - 1), STATE_COLORS_BGR[result.state], border_width(width))
         return picture, self.snapshot(result, landmarks is not None)
 
     def _add(self, history, t, value):

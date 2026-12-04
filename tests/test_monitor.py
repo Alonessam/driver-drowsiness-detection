@@ -144,6 +144,32 @@ def test_the_alarm_thread_makes_the_first_beep_almost_immediately():
     assert len(alarm.beeps) == count                             # it really stops
 
 
+def test_muting_stops_an_active_alarm_and_unmuting_restarts_it():
+    import time
+
+    class RecordingAlarm(Alarm):
+        def __init__(self):
+            super().__init__(sound=True, pause_s=0.01)
+            self.beeps = 0
+
+        def _beep(self):
+            self.beeps += 1
+            time.sleep(0.01)
+
+    alarm = RecordingAlarm()
+    alarm.start()
+    time.sleep(0.1)
+    alarm.set_sound(False)                 # bug found in WP7: the beeping went on until the alarm ended
+    time.sleep(0.1)
+    count = alarm.beeps
+    time.sleep(0.1)
+    assert alarm.active and alarm.beeps == count and not alarm.beeping
+    alarm.set_sound(True)                  # unmuting during the same alarm beeps again at once
+    time.sleep(0.1)
+    assert alarm.beeps > count
+    alarm.stop()
+
+
 def test_session_log_writes_rows(tmp_path):
     path = tmp_path / "logs" / "session.csv"
     with SessionLog(path) as log:

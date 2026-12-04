@@ -9,6 +9,7 @@ videos (tools/tune_perclos.py). The profile holds one number and a date, nothing
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 
@@ -27,7 +28,7 @@ def safe_name(name):
 class DriverProfile:
     def __init__(self, name, folder=None):
         self.name = safe_name(name)
-        self.path = (folder or PROFILE_DIR) / f"{self.name}.json"
+        self.path = Path(folder or PROFILE_DIR) / f"{self.name}.json"     # folder may be a str (bug found in WP7)
 
     def load(self):
         """The saved normal EAR (float), or None if there is no usable profile."""
