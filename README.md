@@ -43,6 +43,37 @@ Install `opencv-contrib-python` only (do not also install `opencv-python`; the t
 
 ## Usage
 
+### Desktop application (WP6)
+
+Double-click `start.bat`, or run:
+
+```powershell
+.\.venv\Scripts\python.exe gui.py
+.\.venv\Scripts\python.exe gui.py --source data\YawDD\video.avi --start      # open a video and start at once
+```
+
+Choose the camera (and its number) or a video file, optionally type a driver profile name and press **Start**. The first
+3 s are calibration (head straight, eyes open, looking at the camera). The window shows:
+
+- the video with the face contour, eye and mouth points (in privacy mode only the face mesh on black; videos without image
+  sharing permission switch to privacy mode by themselves), with a coloured frame while the state is not NORMAL
+- the state NORMAL / ATTENTION / FATIGUED in a coloured box with its reasons, and the calibration countdown
+- the measurements: face found, EAR and its threshold, eyes open / closed (with duration), MAR, mouth, head angle,
+  PERCLOS, blinks, long eye closures, yawns (total and last 5 min), head drops, alarms and processing speed
+- live EAR and MAR graphs of the last 10 s with their thresholds
+- options that also work while driving: privacy mode (`g`), sunglasses mode (`s`), low light enhancement with CLAHE
+  (`c`, see "Low light and CLAHE" below), alarm sound (`m`); buttons to recalibrate (`r`) and to save the driver profile
+  (`p`); `Esc` stops
+
+Every event is written to `logs/session_<date>_<time>.csv`; when the drive ends (Stop, end of the video or closing the
+window) a summary window shows the duration, the face detection rate, the counts, the alarms, the highest PERCLOS and the
+log file. The video is processed in a background thread, so the window stays responsive; no image is ever saved.
+Unexpected errors are written to `app_log.txt`.
+
+### OpenCV window (command line)
+
+The original live window is still available, e.g. for quick tests:
+
 ```powershell
 .\.venv\Scripts\python.exe app.py                                   # camera
 .\.venv\Scripts\python.exe app.py --source data\YawDD\video.avi     # video file
@@ -72,7 +103,7 @@ are still closed. Shorter dips and single closed frames are treated as noise. A 
 closure does not end it; a longer loss discards it.
 
 **Mouth.** MAR = ||p13 - p14|| / ||p78 - p308|| (inner lips over inner mouth corners). The mouth counts as open
-above MAR 0.4; an opening is a **yawn** if it stays open for at least **1.3 s** and reaches MAR 0.5 at least once.
+above MAR 0.35; an opening is a **yawn** if it stays open for at least **1.2 s** and reaches MAR 0.5 at least once.
 Dips shorter than 0.2 s do not end an opening, a face lost for less than 0.5 s neither. The yawn warning appears
 while the mouth is still open.
 
@@ -319,7 +350,7 @@ kept in memory only) and runs the same detection with and without CLAHE on the l
 | Very dark (x0.12) + CLAHE | 99.4 % | 66.3 % | 84.1 % | 84.9 % / 47.1 % |
 
 The face is still found in the dark, but the small eye opening is lost in the noise, mostly behind glasses. CLAHE gets back part of
-the loss, costs about 4-5 ms per frame and does not hurt in normal light, so it is planned as an option of the application (WP6).
+the loss, costs about 4-5 ms per frame and does not hurt in normal light, so it is an option of the desktop application (checkbox or the `c` key; `app.py` has no CLAHE).
 The darkening is artificial; a real night recording, ideally with infrared light, would be the proper test.
 
 Run the unit tests with:
@@ -360,7 +391,9 @@ People with glasses are the most valuable participants (the blink detector is we
   evaluations and the tests
 - `drowsiness/dataset.py`, `drowsiness/metrics.py`, `drowsiness/evaluation.py`: YawDD file names and cache, precision /
   recall / F1 / confidence intervals, offline evaluation on the cached measurements
-- `app.py`: live window, `measure_detection.py`: batch measurement
+- `drowsiness/session.py`: one drive of the desktop application (enhancement, detection, monitor, profile, picture,
+  summary), independent of the window; `drowsiness/enhance.py`: CLAHE low light enhancement
+- `gui.py` / `start.bat`: desktop application (Tkinter); `app.py`: OpenCV live window; `measure_detection.py`: batch measurement
 - `tools/`: labeling, label comparison, label/detection review, evaluation, controlled tests, head angle check, test video picker, results page, permission list builder
 - `docs/performance_report.md`: generated tables and charts of the evaluation (WP5)
 - `tests/`: unit tests (synthetic EAR / MAR / head pose sequences, decision rules, metrics)
@@ -384,5 +417,6 @@ not inspected.
 
 ## Roadmap
 
-WP4 head pose + PERCLOS + decision logic + audible alarm, WP5 performance evaluation, WP6 user interface,
-WP7 software testing, WP8 documentation.
+Done: WP1 face landmarks, WP2 eyes, WP3 yawns, WP4 head pose + PERCLOS + decision logic + audible alarm, WP5 performance
+evaluation, WP6 desktop interface. Next: WP7 software testing (integration test on videos and the camera, bug list),
+WP8 documentation.

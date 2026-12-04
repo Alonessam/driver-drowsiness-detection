@@ -58,7 +58,7 @@ class DecisionEngine:
         if eyes_closed_long:
             fatigue.append("eyes closed > 1.5 s")
         if perclos is not None and perclos > self.perclos_fatigue:
-            fatigue.append(f"PERCLOS {perclos * 100:.0f}% > {self.perclos_fatigue * 100:.0f}%")
+            fatigue.append(f"PERCLOS {perclos * 100:.1f}% > {self.perclos_fatigue * 100:.0f}%")
         if head_down:
             fatigue.append("head drop")
         if fatigue:
@@ -71,7 +71,7 @@ class DecisionEngine:
         if recent_yawns >= self.yawns_attention:
             attention.append(f"{recent_yawns} yawns in 5 min")
         if perclos is not None and perclos > self.perclos_attention:
-            attention.append(f"PERCLOS {perclos * 100:.0f}% > {self.perclos_attention * 100:.0f}%")
+            attention.append(f"PERCLOS {perclos * 100:.1f}% > {self.perclos_attention * 100:.0f}%")
         if attention:
             return Decision(ATTENTION, tuple(attention))
         return Decision(NORMAL)

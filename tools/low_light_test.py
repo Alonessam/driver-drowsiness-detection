@@ -17,10 +17,10 @@ import time
 from multiprocessing import Pool
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from drowsiness.enhance import apply_clahe, make_clahe  # noqa: E402
 from drowsiness.paths import ROOT, resolve_video  # noqa: E402
 
 # name: (brightness factor, noise standard deviation in grey levels, apply CLAHE)
@@ -32,17 +32,6 @@ CONDITIONS = {
     "very dark (x0.12)": (0.12, 2.0, False),
     "very dark (x0.12) + CLAHE": (0.12, 2.0, True),
 }
-
-
-def make_clahe():
-    return cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-
-
-def apply_clahe(frame, clahe):
-    """Contrast enhancement on the lightness channel only, so the colours stay the same."""
-    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-    lab[:, :, 0] = clahe.apply(lab[:, :, 0])
-    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
 def darken(frame, factor, noise_sd, rng):

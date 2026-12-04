@@ -34,7 +34,7 @@ def run_video(info):
             continue
         if f"-> {FATIGUED}" in e.detail:
             for part in e.detail.split(": ", 1)[1].split(", "):
-                reasons[re.sub(r"\d+%", "N%", part)] += 1
+                reasons[re.sub(r"[\d.]+%", "N%", part)] += 1
         elif f"-> {ATTENTION}" in e.detail:
             attention += 1
     return monitor.alarm_episodes, attention, minutes, reasons
