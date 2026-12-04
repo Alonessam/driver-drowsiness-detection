@@ -305,6 +305,23 @@ gives 69.1 %; the personal threshold (0.72 x median EAR of the first 3 s) gives 
 range from 0.155 to 0.257, so no single fixed value fits everybody; the calibration is worth about 4 percentage points of F1 here and
 protects against badly chosen values.
 
+**Low light and CLAHE.** Night driving was a risk in the project plan, with contrast enhancement (CLAHE) as the planned answer.
+`tools/low_light_test.py` darkens every frame of the 15 labeled blink videos (brightness x0.25 or x0.12 plus a little noise; frames are
+kept in memory only) and runs the same detection with and without CLAHE on the lightness channel (clip limit 2, 8 x 8 tiles):
+
+| Condition | Face found | Blink recall | Precision | Recall without / with glasses |
+|---|---|---|---|---|
+| Original | 99.5 % | 86.5 % (90/104) | 85.7 % | 96.2 % / 76.5 % |
+| Original + CLAHE | 99.5 % | 87.5 % | 86.7 % | 94.3 % / 80.4 % |
+| Dark (x0.25) | 99.6 % | 77.9 % | 87.1 % | 92.5 % / 62.7 % |
+| Dark (x0.25) + CLAHE | 99.7 % | 81.7 % | 89.5 % | 92.5 % / 70.6 % |
+| Very dark (x0.12) | 99.2 % | 57.7 % | 93.8 % | 81.1 % / 33.3 % |
+| Very dark (x0.12) + CLAHE | 99.4 % | 66.3 % | 84.1 % | 84.9 % / 47.1 % |
+
+The face is still found in the dark, but the small eye opening is lost in the noise, mostly behind glasses. CLAHE gets back part of
+the loss, costs about 4-5 ms per frame and does not hurt in normal light, so it is planned as an option of the application (WP6).
+The darkening is artificial; a real night recording, ideally with infrared light, would be the proper test.
+
 Run the unit tests with:
 
 ```powershell
