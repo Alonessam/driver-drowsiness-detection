@@ -15,8 +15,8 @@ sunglasses / beard or moustache, normal / talking / yawning, mirror and dashboar
    closes; checked: exit code 0, no error, frames shown in the window, event log complete, privacy mode switched on by
    itself for videos without sharing permission.
 
-With --camera N the desktop application is also started on the camera for --camera-seconds seconds (somebody should
-sit in front of it).
+With --camera N the desktop application is also started on the camera for --camera-seconds seconds, in privacy mode
+(somebody should sit in front of it; without a person the test only shows that the camera input runs without errors).
 
 Usage:
     python tools/integration_test.py [--skip-gui] [--camera 0 --camera-seconds 30]
@@ -209,7 +209,7 @@ def table(rows, columns):
 
 def write_report(videos, core, gui, camera, path):
     described = {short(v): d for v, d in videos}
-    for r in core + gui:
+    for r in core + gui + camera:
         r["group"] = described.get(r["video"], "camera")
         r["result"] = "OK" if r["ok"] else f"FAIL: {r['error'] or r['checks_failed']}"
     parts = [
@@ -252,6 +252,10 @@ def write_report(videos, core, gui, camera, path):
         parts += ["", "## Camera", "", table(camera, [("Source", "video"), ("Frames", "frames"),
                                                       ("Shown in window", "shown_frames"), ("Face %", "face_percent"),
                                                       ("Blinks", "blinks"), ("Result", "result")])]
+        parts += ["", "The camera ran in privacy mode; no image was saved."
+                  + (" Nobody sat in front of the camera, so this run only shows that the camera input works without"
+                     " errors; live face tracking was covered by the controlled tests." if not camera[0].get("face_percent")
+                     else "")]
     path.parent.mkdir(exist_ok=True)
     path.write_text("\n".join(parts) + "\n", encoding="utf-8")
 
@@ -288,7 +292,8 @@ def main():
     camera = []
     if args.camera is not None:
         print(f"Camera {args.camera} for {args.camera_seconds:.0f} s: sit in front of it ...", flush=True)
-        camera.append(run_gui(None, workdir, ("--camera", str(args.camera), "--stop-after", str(args.camera_seconds))))
+        camera.append(run_gui(None, workdir, ("--camera", str(args.camera), "--stop-after", str(args.camera_seconds),
+                                               "--options", "mute,privacy")))
         print(f"[camera] {'OK' if camera[0]['ok'] else 'FAIL ' + (camera[0]['error'] or camera[0]['checks_failed'])}")
     write_report(videos, core, gui, camera, args.report)
     with open(args.csv, "w", newline="", encoding="utf-8-sig") as f:

@@ -1,10 +1,9 @@
 # Driver Drowsiness Detection
 
 A driver drowsiness detection system built with Python, OpenCV and the MediaPipe Face Landmarker.
-It is a single-person project, built in work packages (WP). **Work in progress:** WP1 (face landmarks and
-privacy mode), WP2 (eye blinks and long eye closures), WP3 (yawning), WP4 (head pose, PERCLOS, decision and audible
-alarm) and WP5 (performance evaluation) are implemented; the desktop user interface, the software tests and the
-documentation (WP6-WP8) are planned.
+It follows the driver's eyes, mouth and head in ordinary camera images, combines blinks, long eye closures, yawns, head
+drops and PERCLOS into one state (NORMAL / ATTENTION / FATIGUED) and sounds an alarm. It is a single-person project, built
+in eight work packages (WP), all of which are implemented. It is a prototype: it was not tested in a moving car.
 
 ## Features
 
@@ -192,11 +191,11 @@ total; label them with `eye_tests.bat` option 1 and evaluate with option 3.
 |---|---|---|
 | Face found in frame (YawDD, 349 videos) | 99.4 % | share of frames with a face, **not** landmark accuracy |
 | Face found in frame (UTA-RLDD, 18 videos, first 300 frames each) | 99.9 % | 6 participants x 3 states; phone videos, shown only in privacy mode |
-| Processing speed | about 84 fps (detection only), 63 fps with trackers, drawing and graphs | CPU only; target is 15 fps; `docs/performance_report.md` reports 48 fps for the first 400 frames of one video including model start-up |
+| Processing speed | about 84 fps (detection only), 63 fps with trackers, drawing and graphs | CPU only; target is 15 fps; `docs/performance_report.md` reports 83 fps for the detector plus all trackers, without drawing |
 | Blink detection (15 videos, 104 labeled blinks) | 86.5 % recall, 85.7 % precision, F1 86.1 % | the first 5 videos alone: 96.9 % recall (31 of 32); the 10 videos added later and never used for any tuning before: 81.9 % (59 of 72); leave-one-video-out validation of the parameters: 86.5 % |
 | Controlled long-closure test | 10 of 10 caught (100 %) | 3.5 s closure commands, one person (the developer), one session; no long-closure alarm outside the commands; an earlier attempt with 2.5 s commands failed because of the test design |
 | Yawn detection, labeled recall (5 videos) | 100 % (7 of 7 labeled yawns), no extra detections | very small sample |
-| Yawn detection against YawDD+ (320 mirror videos, 160 yawns of at least 1 s) | precision 98.5 %, recall 84.4 %, **F1 90.9 %** | 5-fold cross-validation over participants: F1 90.3 %; dash camera (24 videos, never used for choosing): F1 89.6 % |
+| Yawn detection against YawDD+ (320 mirror videos, 160 yawns of at least 1 s) | precision 98.5 %, recall 84.4 %, **F1 90.9 %** | 5-fold cross-validation over participants: F1 90.3 %; dash camera (29 videos, never used for choosing): F1 90.9 % |
 | False yawns, 100 YawDD talking videos | 3 in total, at most 1 per video (target met in all 100) | rule 0.35 / 0.5 / 1.2 s / 0.2 s (see below) |
 | False yawns, 105 YawDD normal videos | 0 | |
 | Alarm delay after 1.5 s of closed eyes | at most 0.03 s (10 live camera trials); the alarm thread starts beeping within a few ms | WP4 target: at most 0.5 s; the delay is at most one frame |
@@ -372,7 +371,8 @@ on 14 videos that cover the driver groups: female and male drivers, no glasses, 
 driving, talking, yawning, the mirror and the dashboard camera, odd file names (`x.avi.avi`, `x .avi`) and two UTA-RLDD
 phone videos without sharing permission. It tests two levels: the drive session with the real detector while all options
 are switched during the drive (privacy, CLAHE, sunglasses on and off, recalibration, saving a profile), and the desktop
-application itself, started once per video. The results are in `docs/integration_test.md`; every bug found during the
+application itself, started once per video. All 14 videos pass on both levels, and a 30 s run on the laptop camera in
+privacy mode also finished without errors (842 frames, a face in all of them). The results are in `docs/integration_test.md`; every bug found during the
 project and its fix is listed in `docs/bug_list.md`.
 
 ### Tests with other people
@@ -435,5 +435,9 @@ not inspected.
 ## Roadmap
 
 Done: WP1 face landmarks, WP2 eyes, WP3 yawns, WP4 head pose + PERCLOS + decision logic + audible alarm, WP5 performance
-evaluation, WP6 desktop interface. Next: WP7 software testing (integration test on videos and the camera, bug list),
+evaluation, WP6 desktop interface, WP7 software testing (unit tests, integration test on videos and the camera, bug list),
 WP8 documentation.
+
+Possible next steps: controlled tests with more people (especially with glasses), real night recordings with an infrared
+camera, checking the head angle against a phone inclinometer (`tools/head_angle_check.py`), comparing the rules with a small
+learned model, and a port to an embedded board.
